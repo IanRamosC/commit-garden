@@ -1,0 +1,12 @@
+.prototype/
+.plan/
+.superpowers/
+node_modules/
+dist/
+data/
+.wrangler/
+.dev.vars
+.env
+.preview/
+.cache/
+wrangler.prod.toml
