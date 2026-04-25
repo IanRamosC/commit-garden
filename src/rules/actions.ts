@@ -41,3 +41,41 @@ export function growAll(g: Garden): void {
     p.thirst = 0
   }
 }
+
+export function plant(g: Garden): boolean {
+  const free = freeBeds(g)
+  if (!free.length) return false
+  const r = rng(g.user, g.today, g.counter)
+  g.counter++
+  const date = pick(r, free)
+  if (seasonOf(g.today, g.hemisphere) === 'winter') {
+    g.winter.built++
+    if (g.winter.snowmen.length >= RULES.maxSnowmen) g.winter.snowmen.shift()
+    g.winter.snowmen.push({ date, n: g.winter.built })
+    g.last = { kind: 'snowman', date }
+    g.news = `⛄ someone built a snowman (${g.winter.built} this winter)`
+    return true
+  }
+  const gold = r() < RULES.goldChance
+  g.plants[date] = gold ? newPlant(r, { kind: 'flower', species: 'poppy', color: RULES.gold, gold: true }) : newPlant(r)
+  g.news = gold ? '✨ someone planted a golden seed' : ''
+  g.last = { kind: 'plant', date }
+  return true
+}
+
+export function water(g: Garden): boolean {
+  g.counter++
+  g.news = ''
+  if (seasonOf(g.today, g.hemisphere) === 'winter') {
+    g.winter.birdsDay = g.today
+    g.news = '🐦 someone scattered birdseed: the robins came'
+    g.last = { kind: 'birds' }
+    return true
+  }
+  if (g.wateredDay !== g.today) {
+    g.wateredDay = g.today
+    growAll(g)
+  }
+  g.last = { kind: 'water' }
+  return true
+}
