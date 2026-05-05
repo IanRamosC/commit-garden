@@ -13,3 +13,14 @@ export const RULES = {
   gold: '#ffd33d',
   flowerSpecies: ['poppy', 'poppy', 'daisy', 'tulip', 'lavender'],
 } as const
+
+type Widen<T> = T extends number
+  ? number
+  : T extends readonly unknown[]
+    ? T
+    : T extends object
+      ? { [K in keyof T]: Widen<T[K]> }
+      : T
+
+/** The shape of `RULES` with its numbers widened, so tests can override a value. */
+export type Rules = Widen<typeof RULES>

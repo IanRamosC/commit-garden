@@ -21,7 +21,8 @@ export function newPlant(r: () => number, inherit: Inherit = {}): Plant {
   return { kind: 'flower', species, stage: 0, color, thirst: 0, gold: inherit.gold ?? false }
 }
 
-function freeBeds(g: Garden): string[] {
+/** Beds with neither a plant nor a snowman, oldest first. */
+export function freeBeds(g: Garden): string[] {
   const snowmen = new Set(g.winter.snowmen.map((s) => s.date))
   return Object.keys(g.calendar)
     .sort()
@@ -32,7 +33,8 @@ function freeBeds(g: Garden): string[] {
 export function growAll(g: Garden): void {
   const season = seasonOf(g.today, g.hemisphere)
   const bonus = season === 'summer' ? 1 : season === 'autumn' ? -1 : 0
-  for (const [date, p] of Object.entries(g.plants)) {
+  for (const date in g.plants) {
+    const p = g.plants[date] as Plant
     if (p.kind === 'mushroom') continue
     const level = g.calendar[date] ?? 0
     const max = p.gold ? 7 : RULES.maxStage[level]
