@@ -1,5 +1,5 @@
 import { freeBeds, growAll, newPlant, water } from './actions'
-import { addDays, seasonOf } from './calendar'
+import { addDays, daysBetween, rollCalendar, seasonOf } from './calendar'
 import { RULES, type Rules } from './config'
 import { pick, rng } from './random'
 import type { Garden, Hemisphere, Level, Plant } from './types'
@@ -138,4 +138,20 @@ export function tickDay(g: Garden, rules: Rules = RULES): void {
             ? `${sown.length} seed${sown.length > 1 ? 's' : ''} fell and took root`
             : ''
   g.last = { kind: 'day', grew, sown }
+}
+
+/**
+ * Brings a stored garden up to `today`. Only the last `catchUpCap` days are simulated; earlier
+ * ones are rest (thirst reset). The fresh calendar is installed first so owner's seeds find their beds.
+ */
+export function catchUp(g: Garden, today: string, fresh: Record<string, Level>): void {
+  const gap = daysBetween(g.today, today)
+  if (gap > RULES.catchUpCap) {
+    g.today = addDays(today, -RULES.catchUpCap)
+    g.dryStreak = 0
+    for (const p of Object.values(g.plants)) if (p.kind !== 'mushroom') p.thirst = 0
+  }
+  g.calendar = fresh
+  while (g.today < today) tickDay(g)
+  rollCalendar(g, fresh)
 }
