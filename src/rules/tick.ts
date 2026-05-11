@@ -32,18 +32,35 @@ export function createGarden(user: string, today: string, calendar: Record<strin
 
 const SEASON_ICON = { spring: '🌸', summer: '☀️', autumn: '🍂', winter: '❄️' } as const
 
-/** Beds one step away on the contribution grid (same week or the next/previous, weekday +-1). */
-function neighbours(date: string, calendar: Record<string, Level>): string[] {
-  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
-  const out: string[] = []
-  for (let dw = -1; dw <= 1; dw++) {
-    for (let dd = -1; dd <= 1; dd++) {
-      if ((dw === 0 && dd === 0) || weekday + dd < 0 || weekday + dd > 6) continue
-      const other = addDays(date, dw * 7 + dd)
-      if (other in calendar) out.push(other)
-    }
+const DAY_MS = 86_400_000
+const DAY_NUMBERS = new Map<string, number>()
+
+/** Days since the epoch (the epoch was a Thursday), cached: the same dates come up every tick. */
+function dayNumber(date: string): number {
+  let n = DAY_NUMBERS.get(date)
+  if (n === undefined) {
+    if (DAY_NUMBERS.size > 4000) DAY_NUMBERS.clear()
+    n = Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS)
+    DAY_NUMBERS.set(date, n)
   }
-  return out
+  return n
+}
+
+/** Whether two beds touch on the contribution grid (weeks are columns starting on Sunday). */
+function adjacent(a: string, b: string): boolean {
+  const na = dayNumber(a)
+  const nb = dayNumber(b)
+  const wa = (na + 4) % 7 // weekday, 0 = Sunday
+  const wb = (nb + 4) % 7
+  return a !== b && Math.abs(wb - wa) <= 1 && Math.abs((nb - wb) / 7 - (na - wa) / 7) <= 1
+}
+
+/** Beds with no plant and no snowman, in calendar order. */
+function openBeds(g: Garden): string[] {
+  const snowmen = new Set(g.winter.snowmen.map((m) => m.date))
+  const open: string[] = []
+  for (const date in g.calendar) if (!(date in g.plants) && !snowmen.has(date)) open.push(date)
+  return open
 }
 
 const stageOf = (p: Plant): number => (p.kind === 'mushroom' ? 0 : p.stage)
@@ -76,12 +93,19 @@ export function tickDay(g: Garden, rules: Rules = RULES): void {
   g.dryStreak = dry && !winter ? g.dryStreak + 1 : 0
   const parched = dry && g.dryStreak >= 2
 
-  // 3. thirst and loss, 4. self-sowing
+  // 3. thirst and loss, 4. self-sowing (no draw is spent where nothing can be sown)
+  const sowChance = rules.sow[season]
+  // open beds are listed only once a seed is actually about to fall, so a quiet season pays nothing
+  // and a full garden (the common neglected case) never searches for a neighbour
+  let open: string[] | null = null
   for (const date of Object.keys(g.plants)) {
     const p = g.plants[date] as Plant
     if (p.kind === 'mushroom') {
       p.age++
-      if (p.age >= rules.mushroomDays) delete g.plants[date]
+      if (p.age >= rules.mushroomDays) {
+        delete g.plants[date]
+        if (open && date in g.calendar) open.push(date)
+      }
       continue
     }
     if (winter) continue
@@ -91,9 +115,9 @@ export function tickDay(g: Garden, rules: Rules = RULES): void {
       mushrooms++
       continue
     }
-    if (p.stage >= 5 && !p.thirst && r() < rules.sow[season]) {
-      // neighbours are only worked out once the seed is actually dropped (the full-garden hot path)
-      const free = neighbours(date, g.calendar).filter((d) => !(d in g.plants))
+    if (sowChance > 0 && p.stage >= 5 && !p.thirst && r() < sowChance) {
+      open ??= openBeds(g)
+      const free = open.filter((d) => adjacent(date, d))
       if (free.length) {
         const target = pick(r, free)
         g.plants[target] = newPlant(
@@ -103,6 +127,7 @@ export function tickDay(g: Garden, rules: Rules = RULES): void {
             : { kind: 'flower', species: p.species, color: p.gold ? undefined : p.color },
         )
         sown.push(target)
+        open.splice(open.indexOf(target), 1)
       }
     }
   }
@@ -141,17 +166,50 @@ export function tickDay(g: Garden, rules: Rules = RULES): void {
 }
 
 /**
- * Brings a stored garden up to `today`. Only the last `catchUpCap` days are simulated; earlier
- * ones are rest (thirst reset). The fresh calendar is installed first so owner's seeds find their beds.
+ * Brings a stored garden up to `today`, exactly as if it had been viewed every day. Each simulated
+ * day sees its own calendar window (the 371 days ending on the next day, taken from `fresh`) and the
+ * calendar is rolled after the tick. Only the last `catchUpCap` days are simulated; earlier ones are
+ * rest (thirst reset), and the winter props are cleared if the jump lands outside winter.
  */
 export function catchUp(g: Garden, today: string, fresh: Record<string, Level>): void {
-  const gap = daysBetween(g.today, today)
-  if (gap > RULES.catchUpCap) {
+  if (daysBetween(g.today, today) > RULES.catchUpCap) {
     g.today = addDays(today, -RULES.catchUpCap)
     g.dryStreak = 0
-    for (const p of Object.values(g.plants)) if (p.kind !== 'mushroom') p.thirst = 0
+    for (const date in g.plants) {
+      const p = g.plants[date] as Plant
+      if (p.kind !== 'mushroom') p.thirst = 0
+    }
+    if (seasonOf(g.today, g.hemisphere) !== 'winter') {
+      g.winter.snowmen = []
+      g.winter.built = 0
+    }
   }
-  g.calendar = fresh
-  while (g.today < today) tickDay(g)
-  rollCalendar(g, fresh)
+  if (g.today >= today) return
+  const size = RULES.calendarDays
+  // the window ending on `end`: the dates of `fresh` among the `size` days up to it. The right edge is
+  // appended and the left dropped as it slides, so the dates stay in order.
+  let end = addDays(g.today, 1)
+  const window: Record<string, Level> = {}
+  for (let d = addDays(end, 1 - size); d <= end; d = addDays(d, 1)) {
+    if (d in fresh) window[d] = fresh[d] as Level
+  }
+  let first = true
+  for (;;) {
+    g.calendar = window
+    tickDay(g)
+    if (first) {
+      rollCalendar(g, window) // the stored calendar may be older than one day: prune everything off the grid
+      first = false
+    } else {
+      // the window slid by one day: only the date that left the left edge can be dropped
+      const gone = addDays(end, -size)
+      delete g.plants[gone]
+      if (g.winter.snowmen.length) g.winter.snowmen = g.winter.snowmen.filter((m) => m.date !== gone)
+    }
+    if (g.today >= today) break
+    end = addDays(end, 1)
+    delete window[addDays(end, -size)]
+    if (end in fresh) window[end] = fresh[end] as Level
+  }
+  rollCalendar(g, window)
 }

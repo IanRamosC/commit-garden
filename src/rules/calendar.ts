@@ -3,8 +3,7 @@ import type { Garden, Hemisphere, Level, Season } from './types'
 const DAY_MS = 86_400_000
 
 function toUtc(iso: string): number {
-  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number)
-  return Date.UTC(y, m - 1, d)
+  return Date.parse(`${iso}T00:00:00Z`)
 }
 
 export function addDays(iso: string, n: number): string {
