@@ -5,6 +5,7 @@ import { daysBetween, gridPosition, seasonOf } from '../rules/calendar'
 import { rng } from '../rules/random'
 import type { Garden, Level, Plant, Season } from '../rules/types'
 import { compact } from './compact'
+import { sign } from './sign'
 import { HEAD_H, ROBIN, snowman, sprite, spriteKey } from './sprites'
 import { THEMES, type Theme, type ThemeName } from './themes'
 
@@ -105,17 +106,6 @@ function summarise(g: Garden, season: Season): Summary {
   return { plants, giants, status }
 }
 
-function sign(season: Season, T: Theme): string {
-  let s =
-    '<path d="M14 8h170v24h-170z" fill="#8b5a2b"/><path d="M14 30h170v3h-170zM18 12h2v2h-2zM178 12h2v2h-2zM96 33h6v20h-6z" fill="#5c3b1c"/>' +
-    '<text x="99" y="25" text-anchor="middle" class="big" style="fill:#fff4dc">tend my garden</text>'
-  if (season === 'winter') {
-    s += `<path d="M12 5h174v4h-174zM20 4h30v1h-30zM120 4h40v1h-40z" fill="${T.snow}"/>`
-    s += `<path d="M30 33h2v3h-2zM58 33h2v5h-2zM61 33h1v2h-1zM140 33h2v4h-2zM166 33h1v3h-1z" fill="${T.ice}"/>`
-  }
-  return s
-}
-
 /** The beds as a few merged paths: per soil level the front faces, then the tops; then pebbles or snow. */
 function beds(all: Bed[], g: Garden, season: Season, lastWeek: number, T: Theme): string {
   const tops: string[][] = [[], [], [], [], []]
@@ -207,7 +197,7 @@ export function renderGarden(g: Garden, theme: ThemeName): string {
   const sown = new Set(last?.kind === 'day' ? last.sown : [])
   const popped = last?.kind === 'plant' || last?.kind === 'snowman' ? last.date : null
 
-  let body = sign(season, T)
+  let body = sign(winter, T)
   body += `<text x="${W - 20}" y="24" text-anchor="end">day ${dayOfSeason(g, season)} · ${ICON[season]} ${season} · ${plants} plants · ${giants} giants · ${escapeXml(status)}</text>`
   if (g.news) body += `<text x="${W - 20}" y="44" text-anchor="end">${escapeXml(g.news)}</text>`
   body += beds(all, g, season, lastWeek, T)
