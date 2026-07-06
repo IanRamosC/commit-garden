@@ -1,0 +1,50 @@
+import type { Row } from './store'
+
+// The statements both stores prepare. Every value is a bound parameter (`?`); nothing is interpolated.
+export const SQL = {
+  getGarden: 'SELECT state, svg_dark, svg_light, version, last_viewed_day FROM gardens WHERE user = ?',
+  insertGarden:
+    'INSERT INTO gardens (user, created_at, last_viewed_day, state, svg_dark, svg_light, version) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT (user) DO NOTHING',
+  saveGarden:
+    'UPDATE gardens SET state = ?, svg_dark = ?, svg_light = ?, last_viewed_day = max(last_viewed_day, ?), ' +
+    'version = version + 1 WHERE user = ? AND version = ?',
+  markViewed: 'UPDATE gardens SET last_viewed_day = ? WHERE user = ? AND last_viewed_day < ?',
+  countGardens: 'SELECT count(*) AS n FROM gardens',
+  bumpLimit:
+    'INSERT INTO action_limits (day, garden, actor, action, count) VALUES (?, ?, ?, ?, 1) ' +
+    'ON CONFLICT (day, garden, actor, action) DO UPDATE SET count = count + 1 RETURNING count',
+  sumLimits: 'SELECT coalesce(sum(count), 0) AS n FROM action_limits WHERE day = ? AND garden = ? AND action = ?',
+  getMissing: 'SELECT until_day FROM missing_users WHERE user = ?',
+  setMissing:
+    'INSERT INTO missing_users (user, until_day) VALUES (?, ?) ON CONFLICT (user) DO UPDATE SET until_day = excluded.until_day',
+  getMeta: 'SELECT value FROM meta WHERE key = ?',
+  setMeta: 'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+  incrementMeta:
+    "INSERT INTO meta (key, value) VALUES (?, '1') " +
+    'ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) RETURNING value',
+  pruneGardens: 'DELETE FROM gardens WHERE last_viewed_day < ?',
+  pruneLimits: 'DELETE FROM action_limits WHERE day < ?',
+  pruneMissing: 'DELETE FROM missing_users WHERE until_day < ?',
+  // Only dated keys ("created:2026-07-05") age out; switches without a date stay.
+  pruneMeta: "DELETE FROM meta WHERE key GLOB '*:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND substr(key, -10) < ?",
+} as const
+
+/** The stored columns of a garden row, as both drivers return them. */
+export type GardenColumns = {
+  state: string
+  svg_dark: string
+  svg_light: string
+  version: number
+  last_viewed_day: string
+}
+
+export function toRow(c: GardenColumns): Row {
+  return {
+    garden: JSON.parse(c.state),
+    svgDark: c.svg_dark,
+    svgLight: c.svg_light,
+    version: Number(c.version),
+    lastViewedDay: c.last_viewed_day,
+  }
+}

@@ -1,0 +1,7 @@
+name = "commit-garden"
+compatibility_date = "2026-04-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "commit-garden"
+migrations_dir = "migrations"
