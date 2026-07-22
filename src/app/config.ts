@@ -8,6 +8,7 @@ export const APP = {
   perVisitorPerAction: 3,
   perGardenPlantsPerDay: 40,
   githubTimeoutMs: 3000,
+  refreshAttemptsPerDay: 2,
 } as const
 
 /** The shape of `APP` with its numbers widened, so tests can lower a cap. */

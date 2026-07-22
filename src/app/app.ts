@@ -10,6 +10,7 @@ import type { Garden, Hemisphere, Level } from '../rules/types'
 import { APP, type AppConfig } from './config'
 import { fetchCalendar } from './github'
 import type { Platform } from './platform'
+import { mayRefresh } from './refresh'
 import type { Row } from './store'
 
 const NO_CACHE = 'max-age=0, no-cache, no-store, must-revalidate'
@@ -68,11 +69,13 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
 
   /**
    * After a view: catch a stale garden up to `today` and apply a hemisphere change, then save. A GitHub
-   * failure leaves the garden as it is (the next view tries again); a save conflict is retried once.
+   * failure leaves the garden as it is (a later view tries again, within the daily attempt gate); a save
+   * conflict is retried once.
    */
   async function refresh(user: string, first: Row, today: string, hemisphere: Hemisphere | null): Promise<void> {
     let fresh: Record<string, Level> | null = null
     if (first.garden.today < today) {
+      if (!(await mayRefresh(store, user, today, config))) return
       const r = await fetchCalendar(user, p.env.GITHUB_TOKEN, p.fetch, config.githubTimeoutMs)
       if (r.status !== 'ok') return
       fresh = r.calendar
