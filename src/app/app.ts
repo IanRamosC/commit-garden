@@ -11,18 +11,10 @@ import { APP, type AppConfig } from './config'
 import { fetchCalendar } from './github'
 import type { Platform } from './platform'
 import { mayRefresh } from './refresh'
+import { parseHemisphere, parseTheme, parseUser, redirectToProfile, svgHeaders } from './security'
 import type { Row } from './store'
 
 const NO_CACHE = 'max-age=0, no-cache, no-store, must-revalidate'
-const SVG = 'image/svg+xml'
-
-/**
- * TEMPORARY stub, replaced by the real `parseUser` validator (security.ts) in the next step: it only
- * lower-cases the path segment. Every route reads the username through this one function.
- */
-function parseUserStub(segment: string | undefined): string | null {
-  return segment ? segment.toLowerCase() : null
-}
 
 const utcDay = (d: Date): string => d.toISOString().slice(0, 10)
 
@@ -41,8 +33,12 @@ function windowEnding(fresh: Record<string, Level>, today: string): Record<strin
   return window
 }
 
-function svgResponse(body: string, headers: Record<string, string> = {}): Response {
-  return new Response(body, { headers: { 'content-type': SVG, 'cache-control': NO_CACHE, ...headers } })
+/** An SVG (or a 304 for one, when `body` is null) with the security headers and `cache-control`. */
+function svgResponse(body: string | null, init: { status?: number; cache?: string; etag?: string } = {}): Response {
+  const headers = svgHeaders()
+  headers.set('cache-control', init.cache ?? NO_CACHE)
+  if (init.etag) headers.set('etag', init.etag)
+  return new Response(body, { status: init.status ?? 200, headers })
 }
 
 /** Whether an If-None-Match header lists `etag` (weak validators and `*` match too). */
@@ -62,7 +58,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   function gardenResponse(req: Request, row: Row, theme: ThemeName): Response {
     const etag = `"${row.version}-${theme}"`
     if (matches(req.headers.get('if-none-match'), etag)) {
-      return new Response(null, { status: 304, headers: { etag, 'cache-control': NO_CACHE } })
+      return svgResponse(null, { status: 304, etag })
     }
     return svgResponse(theme === 'dark' ? row.svgDark : row.svgLight, { etag })
   }
@@ -99,39 +95,43 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     }
   }
 
-  async function create(user: string, today: string, theme: ThemeName, hemisphere: Hemisphere | null) {
+  /**
+   * The stored garden, or a new one made from the owner's calendar on first sight (design 5.5). The
+   * garden image and the actions both go through this. A status kind means there is no garden to
+   * show or act on: the user doesn't exist, or creation is paused, capped or waiting on GitHub.
+   */
+  async function findOrCreate(user: string, today: string, hemisphere: Hemisphere | null): Promise<Row | StatusKind> {
+    const found = await store.getGarden(user)
+    if (found) return found
+
     const missingUntil = await store.getMissing(user)
-    if (missingUntil && today < missingUntil) return status('no-such-user', theme)
-    if (isOn(p.env.PAUSE_CREATION)) return status('sprouting', theme)
-    if ((await store.countGardens()) >= config.activeGardensCeiling) return status('sprouting', theme)
-    if ((await store.incrementMeta(`created:${today}`)) > config.newGardensPerDay) return status('sprouting', theme)
+    if (missingUntil && today < missingUntil) return 'no-such-user'
+    if (isOn(p.env.PAUSE_CREATION)) return 'sprouting'
+    if ((await store.countGardens()) >= config.activeGardensCeiling) return 'sprouting'
+    if ((await store.incrementMeta(`created:${today}`)) > config.newGardensPerDay) return 'sprouting'
 
     const r = await fetchCalendar(user, p.env.GITHUB_TOKEN, p.fetch, config.githubTimeoutMs)
     if (r.status === 'missing') {
       await store.setMissing(user, addDays(today, config.missingUserDays))
-      return status('no-such-user', theme)
+      return 'no-such-user'
     }
-    if (r.status === 'error') return status('sprouting', theme)
+    if (r.status === 'error') return 'sprouting'
 
     const garden = createGarden(user, today, windowEnding(r.calendar, today), hemisphere ?? 'north')
     const [svgDark, svgLight] = render(garden)
     const row = { garden, svgDark, svgLight, lastViewedDay: today }
     if (await store.insertGarden(user, row)) return { ...row, version: 0 }
     // someone else created it between our read and our insert: serve theirs
-    return (await store.getGarden(user)) ?? status('sprouting', theme)
+    return (await store.getGarden(user)) ?? 'sprouting'
   }
 
   async function garden(req: Request, url: URL, user: string): Promise<Response> {
-    const theme: ThemeName = url.searchParams.get('theme') === 'light' ? 'light' : 'dark'
-    const h = url.searchParams.get('hemisphere')
-    const hemisphere: Hemisphere | null = h === 'north' || h === 'south' ? h : null
+    const theme = parseTheme(url.searchParams.get('theme'))
+    const hemisphere = parseHemisphere(url.searchParams.get('hemisphere'))
     try {
       const today = utcDay(p.now())
-      const row = await store.getGarden(user)
-      if (!row) {
-        const made = await create(user, today, theme, hemisphere)
-        return made instanceof Response ? made : gardenResponse(req, made, theme)
-      }
+      const row = await findOrCreate(user, today, hemisphere)
+      if (typeof row === 'string') return status(row, theme)
       const res = gardenResponse(req, row, theme)
       if (row.lastViewedDay < today) p.defer(store.markViewed(user, today))
       if (row.garden.today < today || (hemisphere && hemisphere !== row.garden.hemisphere)) {
@@ -153,18 +153,16 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
         if (parts.length === 1) return new Response('ok')
         break
       case 'u': {
-        const user = parseUserStub(parts[1])
+        const user = parseUser(parts[1] ?? '')
         if (!user) break
-        if (parts.length === 2) return Response.redirect(`https://github.com/${user}`, 302)
+        if (parts.length === 2) return redirectToProfile(user, 302)
         if (parts.length === 3 && parts[2] === 'garden.svg') return garden(req, url, user)
         break
       }
       case 'button': {
         const name = parts.length === 2 ? /^(plant|water)\.svg$/.exec(parts[1] ?? '')?.[1] : undefined
         if (name) {
-          return new Response(buttonSvg(name as ButtonName), {
-            headers: { 'content-type': SVG, 'cache-control': 'public, max-age=86400' },
-          })
+          return svgResponse(buttonSvg(name as ButtonName), { cache: 'public, max-age=86400' })
         }
         break
       }
