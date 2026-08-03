@@ -1,4 +1,5 @@
 // The portable HTTP app (design 5.4-5.8): web Request in, Response out, routed by a plain switch.
+import { plant, water } from '../rules/actions'
 import { buttonSvg, type ButtonName } from '../render/buttons'
 import { renderGarden } from '../render/garden'
 import { statusSvg, type StatusKind } from '../render/status'
@@ -12,7 +13,7 @@ import { fetchCalendar } from './github'
 import type { Platform } from './platform'
 import { mayRefresh } from './refresh'
 import { parseHemisphere, parseTheme, parseUser, redirectToProfile, svgHeaders } from './security'
-import type { Row } from './store'
+import { mutate, type Row } from './store'
 
 const NO_CACHE = 'max-age=0, no-cache, no-store, must-revalidate'
 
@@ -64,9 +65,9 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   }
 
   /**
-   * After a view: catch a stale garden up to `today` and apply a hemisphere change, then save. A GitHub
-   * failure leaves the garden as it is (a later view tries again, within the daily attempt gate); a save
-   * conflict is retried once.
+   * Catches a stale garden up to `today` and applies a hemisphere change, then saves: deferred after a
+   * view, awaited before an action. A GitHub failure leaves the garden as it is (a later request tries
+   * again, within the daily attempt gate); a save conflict is retried once.
    */
   async function refresh(user: string, first: Row, today: string, hemisphere: Hemisphere | null): Promise<void> {
     let fresh: Record<string, Level> | null = null
@@ -144,6 +145,25 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     }
   }
 
+  /**
+   * A click on plant or water (design 5.4, 5.7). A stale garden is caught up first, while the visitor
+   * waits; if the refresh gate is closed or GitHub fails, the action applies to the garden as it is, one
+   * day behind. Whatever happens, even a storage error, the visitor is sent back to the profile.
+   */
+  async function act(user: string, action: (g: Garden) => boolean): Promise<Response> {
+    try {
+      const today = utcDay(p.now())
+      const row = await findOrCreate(user, today, null)
+      if (typeof row !== 'string') {
+        if (row.garden.today < today) await refresh(user, row, today, null)
+        await mutate(store, user, action, render)
+      }
+    } catch {
+      // storage trouble or a save that kept conflicting: the click is lost, the redirect is not
+    }
+    return redirectToProfile(user)
+  }
+
   return async function handle(req: Request): Promise<Response> {
     if (req.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { allow: 'GET' } })
     const url = new URL(req.url)
@@ -157,6 +177,8 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
         if (!user) break
         if (parts.length === 2) return redirectToProfile(user, 302)
         if (parts.length === 3 && parts[2] === 'garden.svg') return garden(req, url, user)
+        if (parts.length === 3 && parts[2] === 'plant') return act(user, plant)
+        if (parts.length === 3 && parts[2] === 'water') return act(user, water)
         break
       }
       case 'button': {
