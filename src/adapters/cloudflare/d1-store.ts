@@ -46,6 +46,9 @@ export function createD1Store(db: D1Database): Store {
     async sumLimits(day, garden, action) {
       return Number(await q(SQL.sumLimits, day, garden, action).first<number>('n'))
     },
+    async getLimit(day, garden, actor, action) {
+      return Number(await q(SQL.getLimit, day, garden, actor, action).first<number>('n'))
+    },
     async getMissing(user) {
       return (await q(SQL.getMissing, user).first<string>('until_day')) ?? null
     },

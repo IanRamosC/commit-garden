@@ -53,6 +53,9 @@ export function createSqliteStore(path: string): Store {
     async sumLimits(day, garden, action) {
       return num(q.sumLimits.get(day, garden, action))
     },
+    async getLimit(day, garden, actor, action) {
+      return num(q.getLimit.get(day, garden, actor, action))
+    },
     async getMissing(user) {
       return (q.getMissing.get(user) as { until_day: string } | undefined)?.until_day ?? null
     },

@@ -10,6 +10,7 @@ import { catchUp, createGarden } from '../rules/tick'
 import type { Garden, Hemisphere, Level } from '../rules/types'
 import { APP, type AppConfig } from './config'
 import { fetchCalendar } from './github'
+import { ANY_GARDEN, UNKNOWN_ACTOR, allowAction, visitorHash } from './limits'
 import type { Platform } from './platform'
 import { mayRefresh } from './refresh'
 import { parseHemisphere, parseTheme, parseUser, redirectToProfile, svgHeaders } from './security'
@@ -56,6 +57,12 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
 
   const status = (kind: StatusKind, theme: ThemeName) => svgResponse(statusSvg(kind, theme))
 
+  /** Who is asking, as the limits know them: the day's hash of their IP, or "unknown" without one. */
+  async function actorOf(req: Request, today: string): Promise<string> {
+    const ip = p.clientIp(req)
+    return ip ? visitorHash(ip, today, p.env.SALT_SECRET) : UNKNOWN_ACTOR
+  }
+
   function gardenResponse(req: Request, row: Row, theme: ThemeName): Response {
     const etag = `"${row.version}-${theme}"`
     if (matches(req.headers.get('if-none-match'), etag)) {
@@ -100,8 +107,17 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
    * The stored garden, or a new one made from the owner's calendar on first sight (design 5.5). The
    * garden image and the actions both go through this. A status kind means there is no garden to
    * show or act on: the user doesn't exist, or creation is paused, capped or waiting on GitHub.
+   *
+   * Lookups of unknown names are bounded three ways, so names that don't exist can't use up the day's
+   * creations (R13): only a successful creation counts toward `newGardensPerDay`; all lookups share a
+   * daily budget; and a visitor whose lookups keep missing gets no more of them today.
    */
-  async function findOrCreate(user: string, today: string, hemisphere: Hemisphere | null): Promise<Row | StatusKind> {
+  async function findOrCreate(
+    user: string,
+    today: string,
+    hemisphere: Hemisphere | null,
+    actor: string,
+  ): Promise<Row | StatusKind> {
     const found = await store.getGarden(user)
     if (found) return found
 
@@ -109,19 +125,25 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     if (missingUntil && today < missingUntil) return 'no-such-user'
     if (isOn(p.env.PAUSE_CREATION)) return 'sprouting'
     if ((await store.countGardens()) >= config.activeGardensCeiling) return 'sprouting'
-    if ((await store.incrementMeta(`created:${today}`)) > config.newGardensPerDay) return 'sprouting'
+    if (Number((await store.getMeta(`created:${today}`)) ?? 0) >= config.newGardensPerDay) return 'sprouting'
+    if ((await store.getLimit(today, ANY_GARDEN, actor, 'miss')) >= config.missesPerVisitorPerDay) return 'sprouting'
+    if ((await store.incrementMeta(`lookups:${today}`)) > config.lookupsPerDay) return 'sprouting'
 
     const r = await fetchCalendar(user, p.env.GITHUB_TOKEN, p.fetch, config.githubTimeoutMs)
-    if (r.status === 'missing') {
+    if (r.status !== 'ok') {
+      await store.bumpLimit(today, ANY_GARDEN, actor, 'miss')
+      if (r.status === 'error') return 'sprouting'
       await store.setMissing(user, addDays(today, config.missingUserDays))
       return 'no-such-user'
     }
-    if (r.status === 'error') return 'sprouting'
 
     const garden = createGarden(user, today, windowEnding(r.calendar, today), hemisphere ?? 'north')
     const [svgDark, svgLight] = render(garden)
     const row = { garden, svgDark, svgLight, lastViewedDay: today }
-    if (await store.insertGarden(user, row)) return { ...row, version: 0 }
+    if (await store.insertGarden(user, row)) {
+      await store.incrementMeta(`created:${today}`)
+      return { ...row, version: 0 }
+    }
     // someone else created it between our read and our insert: serve theirs
     return (await store.getGarden(user)) ?? 'sprouting'
   }
@@ -131,7 +153,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     const hemisphere = parseHemisphere(url.searchParams.get('hemisphere'))
     try {
       const today = utcDay(p.now())
-      const row = await findOrCreate(user, today, hemisphere)
+      const row = await findOrCreate(user, today, hemisphere, await actorOf(req, today))
       if (typeof row === 'string') return status(row, theme)
       const res = gardenResponse(req, row, theme)
       if (row.lastViewedDay < today) p.defer(store.markViewed(user, today))
@@ -148,15 +170,18 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   /**
    * A click on plant or water (design 5.4, 5.7). A stale garden is caught up first, while the visitor
    * waits; if the refresh gate is closed or GitHub fails, the action applies to the garden as it is, one
-   * day behind. Whatever happens, even a storage error, the visitor is sent back to the profile.
+   * day behind. A click over the visitor's or the garden's daily limit changes nothing. Whatever
+   * happens, even a storage error, the visitor is sent back to the profile.
    */
-  async function act(user: string, action: (g: Garden) => boolean): Promise<Response> {
+  async function act(req: Request, user: string, name: 'plant' | 'water'): Promise<Response> {
     try {
       const today = utcDay(p.now())
-      const row = await findOrCreate(user, today, null)
+      const actor = await actorOf(req, today)
+      if (!(await allowAction(store, today, user, actor, name, config))) return redirectToProfile(user)
+      const row = await findOrCreate(user, today, null, actor)
       if (typeof row !== 'string') {
         if (row.garden.today < today) await refresh(user, row, today, null)
-        await mutate(store, user, action, render)
+        await mutate(store, user, name === 'plant' ? plant : water, render)
       }
     } catch {
       // storage trouble or a save that kept conflicting: the click is lost, the redirect is not
@@ -177,8 +202,8 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
         if (!user) break
         if (parts.length === 2) return redirectToProfile(user, 302)
         if (parts.length === 3 && parts[2] === 'garden.svg') return garden(req, url, user)
-        if (parts.length === 3 && parts[2] === 'plant') return act(user, plant)
-        if (parts.length === 3 && parts[2] === 'water') return act(user, water)
+        if (parts.length === 3 && parts[2] === 'plant') return act(req, user, 'plant')
+        if (parts.length === 3 && parts[2] === 'water') return act(req, user, 'water')
         break
       }
       case 'button': {

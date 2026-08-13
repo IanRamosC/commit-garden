@@ -15,6 +15,8 @@ export const SQL = {
     'INSERT INTO action_limits (day, garden, actor, action, count) VALUES (?, ?, ?, ?, 1) ' +
     'ON CONFLICT (day, garden, actor, action) DO UPDATE SET count = count + 1 RETURNING count',
   sumLimits: 'SELECT coalesce(sum(count), 0) AS n FROM action_limits WHERE day = ? AND garden = ? AND action = ?',
+  getLimit:
+    'SELECT coalesce(sum(count), 0) AS n FROM action_limits WHERE day = ? AND garden = ? AND actor = ? AND action = ?',
   getMissing: 'SELECT until_day FROM missing_users WHERE user = ?',
   setMissing:
     'INSERT INTO missing_users (user, until_day) VALUES (?, ?) ON CONFLICT (user) DO UPDATE SET until_day = excluded.until_day',

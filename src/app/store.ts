@@ -17,6 +17,8 @@ export interface Store {
   /** upsert, returns the new count */
   bumpLimit(day: string, garden: string, actor: string, action: string): Promise<number>
   sumLimits(day: string, garden: string, action: string): Promise<number>
+  /** one actor's count, 0 when there is no row */
+  getLimit(day: string, garden: string, actor: string, action: string): Promise<number>
   getMissing(user: string): Promise<string | null>
   setMissing(user: string, untilDay: string): Promise<void>
   getMeta(key: string): Promise<string | null>
