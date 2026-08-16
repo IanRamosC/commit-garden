@@ -10,7 +10,16 @@ import { catchUp, createGarden } from '../rules/tick'
 import type { Garden, Hemisphere, Level } from '../rules/types'
 import { APP, type AppConfig } from './config'
 import { fetchCalendar } from './github'
-import { ANY_GARDEN, UNKNOWN_ACTOR, allowAction, visitorHash } from './limits'
+import {
+  ANY_GARDEN,
+  UNKNOWN_ACTOR,
+  allowAction,
+  isBlocked,
+  isPaused,
+  maybeHousekeep,
+  refererAllowed,
+  visitorHash,
+} from './limits'
 import type { Platform } from './platform'
 import { mayRefresh } from './refresh'
 import { parseHemisphere, parseTheme, parseUser, redirectToProfile, svgHeaders } from './security'
@@ -19,9 +28,6 @@ import { mutate, type Row } from './store'
 const NO_CACHE = 'max-age=0, no-cache, no-store, must-revalidate'
 
 const utcDay = (d: Date): string => d.toISOString().slice(0, 10)
-
-/** A switch such as PAUSE_CREATION is on for any value but empty, "0" or "false". */
-const isOn = (v: string | undefined): boolean => !!v && v !== '0' && v.toLowerCase() !== 'false'
 
 const render = (g: Garden): [dark: string, light: string] => [renderGarden(g, 'dark'), renderGarden(g, 'light')]
 
@@ -56,6 +62,18 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   const { store } = p
 
   const status = (kind: StatusKind, theme: ThemeName) => svgResponse(statusSvg(kind, theme))
+
+  /**
+   * Work finished after the response. A failure is logged, never left as an unhandled rejection; the
+   * log names the job and the error, never the visitor.
+   */
+  function later(job: string, work: Promise<unknown>): void {
+    p.defer(
+      work.catch((e: unknown) => {
+        console.error(`commit-garden: ${job} failed:`, e instanceof Error ? e.message : String(e))
+      }),
+    )
+  }
 
   /** Who is asking, as the limits know them: the day's hash of their IP, or "unknown" without one. */
   async function actorOf(req: Request, today: string): Promise<string> {
@@ -116,16 +134,17 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     user: string,
     today: string,
     hemisphere: Hemisphere | null,
-    actor: string,
+    getActor: () => Promise<string>,
   ): Promise<Row | StatusKind> {
     const found = await store.getGarden(user)
     if (found) return found
 
     const missingUntil = await store.getMissing(user)
     if (missingUntil && today < missingUntil) return 'no-such-user'
-    if (isOn(p.env.PAUSE_CREATION)) return 'sprouting'
+    if (await isPaused(p.env, store, 'creation')) return 'sprouting'
     if ((await store.countGardens()) >= config.activeGardensCeiling) return 'sprouting'
     if (Number((await store.getMeta(`created:${today}`)) ?? 0) >= config.newGardensPerDay) return 'sprouting'
+    const actor = await getActor()
     if ((await store.getLimit(today, ANY_GARDEN, actor, 'miss')) >= config.missesPerVisitorPerDay) return 'sprouting'
     if ((await store.incrementMeta(`lookups:${today}`)) > config.lookupsPerDay) return 'sprouting'
 
@@ -151,14 +170,15 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   async function garden(req: Request, url: URL, user: string): Promise<Response> {
     const theme = parseTheme(url.searchParams.get('theme'))
     const hemisphere = parseHemisphere(url.searchParams.get('hemisphere'))
+    if (isBlocked(p.env, user)) return status('paused', theme)
     try {
       const today = utcDay(p.now())
-      const row = await findOrCreate(user, today, hemisphere, await actorOf(req, today))
+      const row = await findOrCreate(user, today, hemisphere, () => actorOf(req, today))
       if (typeof row === 'string') return status(row, theme)
       const res = gardenResponse(req, row, theme)
-      if (row.lastViewedDay < today) p.defer(store.markViewed(user, today))
+      if (row.lastViewedDay < today) later('markViewed', store.markViewed(user, today))
       if (row.garden.today < today || (hemisphere && hemisphere !== row.garden.hemisphere)) {
-        p.defer(refresh(user, row, today, hemisphere))
+        later('refresh', refresh(user, row, today, hemisphere))
       }
       return res
     } catch {
@@ -170,15 +190,19 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   /**
    * A click on plant or water (design 5.4, 5.7). A stale garden is caught up first, while the visitor
    * waits; if the refresh gate is closed or GitHub fails, the action applies to the garden as it is, one
-   * day behind. A click over the visitor's or the garden's daily limit changes nothing. Whatever
-   * happens, even a storage error, the visitor is sent back to the profile.
+   * day behind. A click on a blocked garden, from another site, while actions are paused or over the
+   * visitor's or the garden's daily limit changes nothing, and those checks come first, so a rejected
+   * click never reaches GitHub or creates a garden. Whatever happens, even a storage error, the
+   * visitor is sent back to the profile.
    */
   async function act(req: Request, user: string, name: 'plant' | 'water'): Promise<Response> {
     try {
+      if (isBlocked(p.env, user) || !refererAllowed(req)) return redirectToProfile(user)
+      if (await isPaused(p.env, store, 'actions')) return redirectToProfile(user)
       const today = utcDay(p.now())
       const actor = await actorOf(req, today)
       if (!(await allowAction(store, today, user, actor, name, config))) return redirectToProfile(user)
-      const row = await findOrCreate(user, today, null, actor)
+      const row = await findOrCreate(user, today, null, async () => actor)
       if (typeof row !== 'string') {
         if (row.garden.today < today) await refresh(user, row, today, null)
         await mutate(store, user, name === 'plant' ? plant : water, render)
@@ -190,6 +214,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   }
 
   return async function handle(req: Request): Promise<Response> {
+    later('housekeeping', maybeHousekeep(store, utcDay(p.now())))
     if (req.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { allow: 'GET' } })
     const url = new URL(req.url)
     const parts = url.pathname.split('/').slice(1)

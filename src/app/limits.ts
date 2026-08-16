@@ -1,7 +1,8 @@
-// Abuse limits (design 6, Abuse of the actions and Protecting the service). A visitor is known only by
-// a hash of their IP keyed by a secret and the day, so the same visitor is a stranger tomorrow and the
-// raw IP is never stored or logged.
+// Abuse limits, the referrer check, kill switches and the daily housekeeping (design 5.2 and 6). A
+// visitor is known only by a hash of their IP keyed by a secret and the day, so the same visitor is a
+// stranger tomorrow and the raw IP is never stored or logged.
 import { APP, type AppConfig } from './config'
+import type { AppEnv } from './platform'
 import type { Store } from './store'
 
 /** The actor for a request without an IP: all such visitors share one allowance. */
@@ -41,4 +42,46 @@ export async function allowAction(
   if ((await store.bumpLimit(day, garden, actor, action)) > config.perVisitorPerAction) return false
   if (action !== 'plant') return true
   return (await store.bumpLimit(day, garden, GARDEN_TOTAL, 'planted')) <= config.perGardenPlantsPerDay
+}
+
+/** The one site whose links may plant and water: the profile README the buttons live on. */
+const GITHUB_ORIGIN = 'https://github.com'
+
+/**
+ * Whether a click came from GitHub: the `Referer` is missing (privacy tools strip it) or its origin is
+ * exactly https://github.com. An extra check, not the main defence: the limits are.
+ */
+export function refererAllowed(req: Request): boolean {
+  const referer = req.headers.get('referer')
+  if (!referer) return true
+  try {
+    return new URL(referer).origin === GITHUB_ORIGIN
+  } catch {
+    return false
+  }
+}
+
+/** A switch is on for any value but empty, "0" or "false". */
+export const isOn = (v: string | null | undefined): boolean => !!v && v !== '0' && v.toLowerCase() !== 'false'
+
+const PAUSE_ENV = { actions: 'PAUSE_ACTIONS', creation: 'PAUSE_CREATION' } as const
+
+/** A kill switch: the environment variable (PAUSE_ACTIONS, PAUSE_CREATION), then `meta` (pause:actions, pause:creation). */
+export async function isPaused(env: AppEnv, store: Store, what: 'actions' | 'creation'): Promise<boolean> {
+  return isOn(env[PAUSE_ENV[what]]) || isOn(await store.getMeta(`pause:${what}`))
+}
+
+/** Whether `user` (already lower-cased) is in the comma-separated BLOCKED_USERS. */
+export function isBlocked(env: AppEnv, user: string): boolean {
+  return (env.BLOCKED_USERS ?? '').split(',').some((u) => u.trim().toLowerCase() === user)
+}
+
+/**
+ * Runs `store.housekeeping` once per UTC day, from the first request that sees the day (design 5.2).
+ * Two requests racing at midnight may both prune, which is harmless.
+ */
+export async function maybeHousekeep(store: Store, today: string): Promise<void> {
+  if ((await store.getMeta('housekept')) === today) return
+  await store.setMeta('housekept', today)
+  await store.housekeeping(today)
 }
