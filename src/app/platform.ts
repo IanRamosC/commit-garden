@@ -8,6 +8,8 @@ export interface AppEnv {
   PAUSE_ACTIONS?: string
   PAUSE_CREATION?: string
   BLOCKED_USERS?: string
+  /** the landing page's example garden; a GitHub username, default ianramosc */
+  EXAMPLE_USER?: string
 }
 
 export interface Platform {

@@ -10,6 +10,7 @@ import { catchUp, createGarden } from '../rules/tick'
 import type { Garden, Hemisphere, Level } from '../rules/types'
 import { APP, type AppConfig } from './config'
 import { fetchCalendar } from './github'
+import { landingCss, landingJs, landingPage, signSvg } from './landing'
 import {
   ANY_GARDEN,
   UNKNOWN_ACTOR,
@@ -219,6 +220,18 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     const url = new URL(req.url)
     const parts = url.pathname.split('/').slice(1)
     switch (parts[0]) {
+      case '':
+        if (parts.length === 1) return landingPage(url.origin, p.env.EXAMPLE_USER)
+        break
+      case 'landing.css':
+        if (parts.length === 1) return landingCss()
+        break
+      case 'landing.js':
+        if (parts.length === 1) return landingJs()
+        break
+      case 'sign.svg':
+        if (parts.length === 1) return svgResponse(signSvg(), { cache: 'public, max-age=86400' })
+        break
       case 'health':
         if (parts.length === 1) return new Response('ok')
         break
