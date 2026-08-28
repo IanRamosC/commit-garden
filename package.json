@@ -11,7 +11,9 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "emulate": "esbuild tools/emulate.ts --bundle --platform=node --format=esm --outfile=.cache/emulate.mjs && node .cache/emulate.mjs",
-    "preview": "esbuild tools/preview.ts --bundle --platform=node --format=esm --outfile=.cache/preview.mjs && node .cache/preview.mjs"
+    "preview": "esbuild tools/preview.ts --bundle --platform=node --format=esm --outfile=.cache/preview.mjs && node .cache/preview.mjs",
+    "dev:cf": "wrangler dev",
+    "deploy:cf": "wrangler deploy"
   },
   "keywords": [],
   "author": "Ian Ramos",

@@ -10,6 +10,8 @@ export interface AppEnv {
   BLOCKED_USERS?: string
   /** the landing page's example garden; a GitHub username, default ianramosc */
   EXAMPLE_USER?: string
+  /** GitHub's GraphQL endpoint, default https://api.github.com/graphql: for GitHub Enterprise and tests */
+  GITHUB_API_URL?: string
 }
 
 export interface Platform {

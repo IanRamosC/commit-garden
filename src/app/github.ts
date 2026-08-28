@@ -8,7 +8,8 @@ import { APP } from './config'
 export type CalendarResult =
   { status: 'ok'; calendar: Record<string, Level>; today: string } | { status: 'missing' } | { status: 'error' }
 
-const ENDPOINT = 'https://api.github.com/graphql'
+/** GitHub's GraphQL API; GITHUB_API_URL replaces it (GitHub Enterprise, or a stub in tests). */
+export const GITHUB_GRAPHQL = 'https://api.github.com/graphql'
 const QUERY =
   'query($login: String!) { user(login: $login) { contributionsCollection { ' +
   'contributionCalendar { weeks { contributionDays { date contributionLevel } } } } } }'
@@ -35,10 +36,11 @@ export async function fetchCalendar(
   token: string,
   fetcher: typeof fetch,
   timeoutMs: number = APP.githubTimeoutMs,
+  endpoint: string = GITHUB_GRAPHQL,
 ): Promise<CalendarResult> {
   let body: Body
   try {
-    const res = await fetcher(ENDPOINT, {
+    const res = await fetcher(endpoint, {
       method: 'POST',
       headers: {
         authorization: `bearer ${token}`,

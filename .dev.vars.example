@@ -1,0 +1,8 @@
+# Secrets for the Worker. Copy to .dev.vars for `wrangler dev` (it is gitignored); in production, set
+# each with `wrangler secret put NAME`. The "Deploy to Cloudflare" button asks for them.
+
+# A GitHub token with no permissions: a fine-grained token with public read-only access is enough.
+GITHUB_TOKEN=
+# Any long random string, e.g. the output of `openssl rand -hex 32`. Visitors are counted by a daily
+# hash of their IP with this secret; raw IPs are never stored.
+SALT_SECRET=

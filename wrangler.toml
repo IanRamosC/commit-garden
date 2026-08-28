@@ -1,7 +1,19 @@
 name = "commit-garden"
+main = "src/adapters/cloudflare/index.ts"
 compatibility_date = "2026-04-01"
 
+# No database_id: "Deploy to Cloudflare" and `wrangler deploy` provision the D1 database from this
+# block. A deployment that already has one keeps its id in an untracked wrangler.prod.toml.
 [[d1_databases]]
 binding = "DB"
 database_name = "commit-garden"
 migrations_dir = "migrations"
+
+# Non-secret settings. GITHUB_TOKEN and SALT_SECRET are secrets: `wrangler secret put`, or .dev.vars
+# locally (see .dev.vars.example).
+[vars]
+GITHUB_API_URL = "https://api.github.com/graphql"
+EXAMPLE_USER = "ianramosc"
+PAUSE_ACTIONS = ""
+PAUSE_CREATION = ""
+BLOCKED_USERS = ""

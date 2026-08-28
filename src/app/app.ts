@@ -9,7 +9,7 @@ import { RULES } from '../rules/config'
 import { catchUp, createGarden } from '../rules/tick'
 import type { Garden, Hemisphere, Level } from '../rules/types'
 import { APP, type AppConfig } from './config'
-import { fetchCalendar } from './github'
+import { GITHUB_GRAPHQL, fetchCalendar } from './github'
 import { landingCss, landingJs, landingPage, signSvg } from './landing'
 import {
   ANY_GARDEN,
@@ -62,6 +62,10 @@ function matches(ifNoneMatch: string | null, etag: string): boolean {
 export function createApp(p: Platform, config: AppConfig = APP): (req: Request) => Promise<Response> {
   const { store } = p
 
+  /** The owner's calendar, from GITHUB_API_URL when it is set (an empty value means unset). */
+  const github = (user: string) =>
+    fetchCalendar(user, p.env.GITHUB_TOKEN, p.fetch, config.githubTimeoutMs, p.env.GITHUB_API_URL || GITHUB_GRAPHQL)
+
   const status = (kind: StatusKind, theme: ThemeName) => svgResponse(statusSvg(kind, theme))
 
   /**
@@ -99,7 +103,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     let fresh: Record<string, Level> | null = null
     if (first.garden.today < today) {
       if (!(await mayRefresh(store, user, today, config))) return
-      const r = await fetchCalendar(user, p.env.GITHUB_TOKEN, p.fetch, config.githubTimeoutMs)
+      const r = await github(user)
       if (r.status !== 'ok') return
       fresh = r.calendar
     }
@@ -149,7 +153,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     if ((await store.getLimit(today, ANY_GARDEN, actor, 'miss')) >= config.missesPerVisitorPerDay) return 'sprouting'
     if ((await store.incrementMeta(`lookups:${today}`)) > config.lookupsPerDay) return 'sprouting'
 
-    const r = await fetchCalendar(user, p.env.GITHUB_TOKEN, p.fetch, config.githubTimeoutMs)
+    const r = await github(user)
     if (r.status !== 'ok') {
       await store.bumpLimit(today, ANY_GARDEN, actor, 'miss')
       if (r.status === 'error') return 'sprouting'
