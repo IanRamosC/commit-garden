@@ -1,0 +1,12 @@
+.git
+node_modules
+dist
+data
+.env
+.dev.vars
+.plan
+.prototype
+.superpowers
+.preview
+.cache
+.wrangler

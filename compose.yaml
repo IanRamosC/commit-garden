@@ -1,0 +1,14 @@
+# The standalone server with its data in a named volume. Put GITHUB_TOKEN in .env (see .env.example);
+# the salt is generated into the volume on the first start.
+services:
+  commit-garden:
+    image: ghcr.io/ianramosc/commit-garden:latest
+    env_file: .env
+    ports:
+      - '8080:8080'
+    volumes:
+      - garden:/data
+    restart: unless-stopped
+
+volumes:
+  garden:
