@@ -13,8 +13,8 @@ import { createSqliteStore } from './sqlite-store'
 /** How long a request may take, headers included, before the socket is closed. */
 const REQUEST_TIMEOUT_MS = 15_000
 const HEADERS_TIMEOUT_MS = 10_000
-/** How long shutdown waits for open requests before closing their sockets. */
-const SHUTDOWN_GRACE_MS = 10_000
+/** How long shutdown waits for open requests before closing their sockets: well under Docker's 10 s stop timeout. */
+const SHUTDOWN_GRACE_MS = 5_000
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 

@@ -98,7 +98,15 @@ export async function toRequest(req: IncomingMessage, trustProxy: boolean): Prom
         ?.trim()
     : ''
   const scheme = forwarded === 'https' || forwarded === 'http' ? forwarded : 'http'
-  const url = new URL(req.url ?? '/', `${scheme}://${req.headers.host ?? 'localhost'}`)
+  const url = new URL(`${scheme}://${req.headers.host ?? 'localhost'}`)
+  // only the path and query come from the request line, so neither a protocol-relative path
+  // (`GET //evil.example/x`) nor an absolute-form target can change the origin
+  const raw = req.url ?? '/'
+  const target = /^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? new URL(raw) : null
+  const pathAndQuery = target ? target.pathname + target.search : raw
+  const q = pathAndQuery.indexOf('?')
+  url.pathname = q < 0 ? pathAndQuery : pathAndQuery.slice(0, q)
+  url.search = q < 0 ? '' : pathAndQuery.slice(q)
   const headers = new Headers()
   for (const [name, value] of Object.entries(req.headers)) {
     if (value === undefined) continue

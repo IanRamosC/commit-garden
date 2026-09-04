@@ -9,6 +9,8 @@ services:
     volumes:
       - garden:/data
     restart: unless-stopped
+    # longer than the server's 5 s shutdown grace, so deferred work finishes before a SIGKILL
+    stop_grace_period: 15s
 
 volumes:
   garden:

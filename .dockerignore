@@ -10,3 +10,6 @@ data
 .preview
 .cache
 .wrangler
+.env.*
+!.env.example
+wrangler.prod.toml
