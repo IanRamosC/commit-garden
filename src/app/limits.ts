@@ -61,6 +61,16 @@ export function refererAllowed(req: Request): boolean {
   }
 }
 
+/**
+ * Whether a request comes through GitHub's image proxy, Camo, which fetches README images for every
+ * viewer and doesn't forward their IP: its egress IP is many visitors, not one. The header is easy to
+ * spoof, so it only lifts the per-visitor miss limit; the daily lookup budget and the missing-name
+ * cache still bound what it can cost.
+ */
+export function viaImageProxy(req: Request): boolean {
+  return (req.headers.get('user-agent') ?? '').toLowerCase().startsWith('github-camo')
+}
+
 /** A switch is on for any value but empty, "0" or "false". */
 export const isOn = (v: string | null | undefined): boolean => !!v && v !== '0' && v.toLowerCase() !== 'false'
 

@@ -75,12 +75,19 @@ numbers are `APP` in [`src/app/config.ts`](src/app/config.ts):
 | `activeGardensCeiling`   | 1,500   | Gardens in total. Beyond it, new names get a "sprouting" image instead of a garden.   |
 | `newGardensPerDay`       | 1,000   | Gardens created a day. Only successful creations count.                               |
 | `lookupsPerDay`          | 5,000   | GitHub lookups a day for names that have no garden yet, across all visitors.          |
-| `missesPerVisitorPerDay` | 20      | Lookups a day, per visitor, that found no such user or failed.                        |
+| `missesPerVisitorPerDay` | 20      | Lookups a day, per visitor, that found no such user. See below.                       |
 | `missingUserDays`        | 1       | How long a name GitHub doesn't know is remembered as missing.                         |
 | `refreshAttemptsPerDay`  | 2       | GitHub requests a day per garden for its daily catch-up, so an outage isn't hammered. |
 | `perVisitorPerAction`    | 3       | Plants, and waterings, per visitor per garden a day.                                  |
 | `perGardenPlantsPerDay`  | 40      | Plants per garden a day, from all visitors together.                                  |
 | `pruneAfterDays`         | 90      | Days without a view before a garden is deleted.                                       |
+
+A lookup that fails because GitHub is down doesn't count toward `missesPerVisitorPerDay`, and neither does any request
+from GitHub's image proxy, Camo (a `User-Agent` starting with `github-camo`): README images arrive through it without
+the viewer's IP, so one of its addresses stands for many viewers. Those lookups are still bounded by `lookupsPerDay` and
+by the missing-name cache. The remaining risk is a flood of `lookupsPerDay` distinct names that don't exist: it spends
+the budget and pauses new gardens until UTC midnight, while existing gardens keep working. To guard against it, add a
+Cloudflare rate-limiting rule (or a proxy rule) on `/u/*`, and set `pause:creation` in `meta` during an attack.
 
 Over a limit, nothing breaks: an image shows "sprouting, check back tomorrow", and a click still sends the visitor back
 to the profile, without changing the garden. If you want more than the hosted instance can give, host your own: it is

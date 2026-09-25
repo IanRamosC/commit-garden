@@ -19,6 +19,7 @@ import {
   isPaused,
   maybeHousekeep,
   refererAllowed,
+  viaImageProxy,
   visitorHash,
 } from './limits'
 import type { Platform } from './platform'
@@ -133,13 +134,16 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
    *
    * Lookups of unknown names are bounded three ways, so names that don't exist can't use up the day's
    * creations (R13): only a successful creation counts toward `newGardensPerDay`; all lookups share a
-   * daily budget; and a visitor whose lookups keep missing gets no more of them today.
+   * daily budget, which a GitHub failure spends too; and a visitor whose lookups keep finding no user
+   * gets no more of them today. That last limit is skipped for GitHub's image proxy (`viaProxy`), whose
+   * one IP stands for every README viewer; a failed lookup never counts toward it, so an outage can't
+   * lock anyone out. A refused lookup writes nothing.
    */
   async function findOrCreate(
     user: string,
     today: string,
     hemisphere: Hemisphere | null,
-    getActor: () => Promise<string>,
+    visitor: { viaProxy: boolean; actor: () => Promise<string> },
   ): Promise<Row | StatusKind> {
     const found = await store.getGarden(user)
     if (found) return found
@@ -149,14 +153,17 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     if (await isPaused(p.env, store, 'creation')) return 'sprouting'
     if ((await store.countGardens()) >= config.activeGardensCeiling) return 'sprouting'
     if (Number((await store.getMeta(`created:${today}`)) ?? 0) >= config.newGardensPerDay) return 'sprouting'
-    const actor = await getActor()
-    if ((await store.getLimit(today, ANY_GARDEN, actor, 'miss')) >= config.missesPerVisitorPerDay) return 'sprouting'
+    const actor = visitor.viaProxy ? null : await visitor.actor()
+    if (actor && (await store.getLimit(today, ANY_GARDEN, actor, 'miss')) >= config.missesPerVisitorPerDay) {
+      return 'sprouting'
+    }
+    if (Number((await store.getMeta(`lookups:${today}`)) ?? 0) >= config.lookupsPerDay) return 'sprouting'
     if ((await store.incrementMeta(`lookups:${today}`)) > config.lookupsPerDay) return 'sprouting'
 
     const r = await github(user)
-    if (r.status !== 'ok') {
-      await store.bumpLimit(today, ANY_GARDEN, actor, 'miss')
-      if (r.status === 'error') return 'sprouting'
+    if (r.status === 'error') return 'sprouting'
+    if (r.status === 'missing') {
+      if (actor) await store.bumpLimit(today, ANY_GARDEN, actor, 'miss')
       await store.setMissing(user, addDays(today, config.missingUserDays))
       return 'no-such-user'
     }
@@ -178,7 +185,10 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     if (isBlocked(p.env, user)) return status('paused', theme)
     try {
       const today = utcDay(p.now())
-      const row = await findOrCreate(user, today, hemisphere, () => actorOf(req, today))
+      const row = await findOrCreate(user, today, hemisphere, {
+        viaProxy: viaImageProxy(req),
+        actor: () => actorOf(req, today),
+      })
       if (typeof row === 'string') return status(row, theme)
       const res = gardenResponse(req, row, theme)
       if (row.lastViewedDay < today) later('markViewed', store.markViewed(user, today))
@@ -207,7 +217,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
       const today = utcDay(p.now())
       const actor = await actorOf(req, today)
       if (!(await allowAction(store, today, user, actor, name, config))) return redirectToProfile(user)
-      const row = await findOrCreate(user, today, null, async () => actor)
+      const row = await findOrCreate(user, today, null, { viaProxy: viaImageProxy(req), actor: async () => actor })
       if (typeof row !== 'string') {
         if (row.garden.today < today) await refresh(user, row, today, null)
         await mutate(store, user, name === 'plant' ? plant : water, render)

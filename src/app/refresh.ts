@@ -6,5 +6,8 @@ import type { AppConfig } from './config'
 import type { Store } from './store'
 
 export async function mayRefresh(store: Store, user: string, today: string, config: AppConfig): Promise<boolean> {
-  return (await store.incrementMeta(`refresh:${user}:${today}`)) <= config.refreshAttemptsPerDay
+  const key = `refresh:${user}:${today}`
+  // read first, so a closed gate costs a read, not a write, on every later stale view
+  if (Number((await store.getMeta(key)) ?? 0) >= config.refreshAttemptsPerDay) return false
+  return (await store.incrementMeta(key)) <= config.refreshAttemptsPerDay
 }
