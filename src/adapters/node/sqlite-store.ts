@@ -2,7 +2,7 @@
 // methods wrap them in promises so the app sees the same interface as D1.
 import { DatabaseSync } from 'node:sqlite'
 import { SCHEMA_SQL } from '../../app/schema'
-import { SQL, toRow, type GardenColumns } from '../../app/sql'
+import { GARDEN_COUNT_KEY, SQL, toRow, type GardenColumns } from '../../app/sql'
 import { housekeepingCutoffs, type Store } from '../../app/store'
 
 export function createSqliteStore(path: string): Store {
@@ -28,6 +28,8 @@ export function createSqliteStore(path: string): Store {
         row.svgDark,
         row.svgLight,
       )
+      // synchronous, straight after the insert, so changes() still refers to it
+      q.bumpGardenCount.run(GARDEN_COUNT_KEY)
       return Number(r.changes) === 1
     },
     async saveGarden(user, row, expectedVersion) {
@@ -45,6 +47,9 @@ export function createSqliteStore(path: string): Store {
       q.markViewed.run(day, user, day)
     },
     async countGardens() {
+      const stored = (q.getMeta.get(GARDEN_COUNT_KEY) as { value: string } | undefined)?.value
+      if (stored !== undefined) return Number(stored)
+      q.storeGardenCount.run(GARDEN_COUNT_KEY)
       return num(q.countGardens.get())
     },
     async bumpLimit(day, garden, actor, action) {
@@ -79,6 +84,7 @@ export function createSqliteStore(path: string): Store {
         q.pruneLimits.run(cut.rows)
         q.pruneMissing.run(cut.rows)
         q.pruneMeta.run(cut.rows)
+        q.storeGardenCount.run(GARDEN_COUNT_KEY)
         db.exec('COMMIT')
       } catch (e) {
         db.exec('ROLLBACK')

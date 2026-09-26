@@ -7,12 +7,13 @@ export type Row = { garden: Garden; svgDark: string; svgLight: string; version: 
 
 export interface Store {
   getGarden(user: string): Promise<Row | null>
-  /** false if the garden already exists */
+  /** false if the garden already exists; a new garden adds one to the stored count */
   insertGarden(user: string, row: Omit<Row, 'version'>): Promise<boolean>
   /** UPDATE … WHERE version = expectedVersion; false on conflict. last_viewed_day never moves back. */
   saveGarden(user: string, row: Row, expectedVersion: number): Promise<boolean>
   /** writes only if last_viewed_day < day */
   markViewed(user: string, day: string): Promise<void>
+  /** the count kept in `meta` under `gardens`; without one, counts the table once and stores it */
   countGardens(): Promise<number>
   /** upsert, returns the new count */
   bumpLimit(day: string, garden: string, actor: string, action: string): Promise<number>
@@ -24,7 +25,10 @@ export interface Store {
   getMeta(key: string): Promise<string | null>
   setMeta(key: string, value: string): Promise<void>
   incrementMeta(key: string): Promise<number>
-  /** deletes gardens unseen for PRUNE_AFTER_DAYS, and limit, missing-user and dated meta rows older than KEEP_ROWS_DAYS */
+  /**
+   * deletes gardens unseen for PRUNE_AFTER_DAYS, and limit, missing-user and dated meta rows older than
+   * KEEP_ROWS_DAYS, then recounts the gardens into `meta`, all in one transaction
+   */
   housekeeping(today: string): Promise<void>
 }
 

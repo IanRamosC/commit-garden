@@ -1,5 +1,11 @@
 import type { Row } from './store'
 
+/**
+ * The `meta` key that holds the number of gardens, so the ceiling check reads one row instead of
+ * counting the table (D1 bills rows scanned). It has no date, so housekeeping never prunes it.
+ */
+export const GARDEN_COUNT_KEY = 'gardens'
+
 // The statements both stores prepare. Every value is a bound parameter (`?`); nothing is interpolated.
 export const SQL = {
   getGarden: 'SELECT state, svg_dark, svg_light, version, last_viewed_day FROM gardens WHERE user = ?',
@@ -11,6 +17,13 @@ export const SQL = {
     'version = version + 1 WHERE user = ? AND version = ?',
   markViewed: 'UPDATE gardens SET last_viewed_day = ? WHERE user = ? AND last_viewed_day < ?',
   countGardens: 'SELECT count(*) AS n FROM gardens',
+  // Recounts into meta: on the first read with no stored count, and after housekeeping's prune.
+  storeGardenCount:
+    'INSERT INTO meta (key, value) SELECT ?, CAST(count(*) AS TEXT) FROM gardens WHERE true ' +
+    'ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+  // Runs right after insertGarden: counts the garden only if the insert added a row, and only once a
+  // count is stored (until then the first read counts the table).
+  bumpGardenCount: 'UPDATE meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = ? AND changes() = 1',
   bumpLimit:
     'INSERT INTO action_limits (day, garden, actor, action, count) VALUES (?, ?, ?, ?, 1) ' +
     'ON CONFLICT (day, garden, actor, action) DO UPDATE SET count = count + 1 RETURNING count',

@@ -1,5 +1,5 @@
 // The Cloudflare store: D1, with the same statements as the Node store.
-import { SQL, toRow, type GardenColumns } from '../../app/sql'
+import { GARDEN_COUNT_KEY, SQL, toRow, type GardenColumns } from '../../app/sql'
 import { housekeepingCutoffs, type Store } from '../../app/store'
 
 export function createD1Store(db: D1Database): Store {
@@ -11,16 +11,20 @@ export function createD1Store(db: D1Database): Store {
       return c ? toRow(c) : null
     },
     async insertGarden(user, row) {
-      const r = await q(
-        SQL.insertGarden,
-        user,
-        new Date().toISOString(),
-        row.lastViewedDay,
-        JSON.stringify(row.garden),
-        row.svgDark,
-        row.svgLight,
-      ).run()
-      return r.meta.changes === 1
+      // one batch, so the count moves with the insert and changes() refers to it
+      const [r] = await db.batch([
+        q(
+          SQL.insertGarden,
+          user,
+          new Date().toISOString(),
+          row.lastViewedDay,
+          JSON.stringify(row.garden),
+          row.svgDark,
+          row.svgLight,
+        ),
+        q(SQL.bumpGardenCount, GARDEN_COUNT_KEY),
+      ])
+      return r?.meta.changes === 1
     },
     async saveGarden(user, row, expectedVersion) {
       const r = await q(
@@ -38,7 +42,13 @@ export function createD1Store(db: D1Database): Store {
       await q(SQL.markViewed, day, user, day).run()
     },
     async countGardens() {
-      return Number(await q(SQL.countGardens).first<number>('n'))
+      const stored = await q(SQL.getMeta, GARDEN_COUNT_KEY).first<string>('value')
+      if (stored !== null) return Number(stored)
+      const [, counted] = await db.batch<{ n: number }>([
+        q(SQL.storeGardenCount, GARDEN_COUNT_KEY),
+        q(SQL.countGardens),
+      ])
+      return Number(counted?.results[0]?.n ?? 0)
     },
     async bumpLimit(day, garden, actor, action) {
       return Number(await q(SQL.bumpLimit, day, garden, actor, action).first<number>('count'))
@@ -71,6 +81,7 @@ export function createD1Store(db: D1Database): Store {
         q(SQL.pruneLimits, cut.rows),
         q(SQL.pruneMissing, cut.rows),
         q(SQL.pruneMeta, cut.rows),
+        q(SQL.storeGardenCount, GARDEN_COUNT_KEY),
       ])
     },
   }

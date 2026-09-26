@@ -137,7 +137,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
    * daily budget, which a GitHub failure spends too; and a visitor whose lookups keep finding no user
    * gets no more of them today. That last limit is skipped for GitHub's image proxy (`viaProxy`), whose
    * one IP stands for every README viewer; a failed lookup never counts toward it, so an outage can't
-   * lock anyone out. A refused lookup writes nothing.
+   * lock anyone out. The cheaper checks come first, and a refused lookup writes nothing.
    */
   async function findOrCreate(
     user: string,
@@ -151,13 +151,13 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     const missingUntil = await store.getMissing(user)
     if (missingUntil && today < missingUntil) return 'no-such-user'
     if (await isPaused(p.env, store, 'creation')) return 'sprouting'
-    if ((await store.countGardens()) >= config.activeGardensCeiling) return 'sprouting'
     if (Number((await store.getMeta(`created:${today}`)) ?? 0) >= config.newGardensPerDay) return 'sprouting'
     const actor = visitor.viaProxy ? null : await visitor.actor()
     if (actor && (await store.getLimit(today, ANY_GARDEN, actor, 'miss')) >= config.missesPerVisitorPerDay) {
       return 'sprouting'
     }
     if (Number((await store.getMeta(`lookups:${today}`)) ?? 0) >= config.lookupsPerDay) return 'sprouting'
+    if ((await store.countGardens()) >= config.activeGardensCeiling) return 'sprouting'
     if ((await store.incrementMeta(`lookups:${today}`)) > config.lookupsPerDay) return 'sprouting'
 
     const r = await github(user)
