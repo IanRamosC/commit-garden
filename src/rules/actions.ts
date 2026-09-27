@@ -39,7 +39,8 @@ export function growAll(g: Garden): void {
     const level = g.calendar[date] ?? 0
     const max = p.gold ? 7 : RULES.maxStage[level]
     const step = Math.max(p.thirst ? 1 : 0, (level >= 3 ? 2 : 1) + bonus)
-    p.stage = Math.min(max, p.stage + step)
+    // never below the current stage: a plant taller than its soil allows stays as it is
+    p.stage = Math.max(p.stage, Math.min(max, p.stage + step))
     p.thirst = 0
   }
 }

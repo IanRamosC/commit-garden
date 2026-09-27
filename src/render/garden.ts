@@ -231,7 +231,7 @@ export function renderGarden(g: Garden, theme: ThemeName): string {
       }
       if (art.svg) {
         const id = define(`k${spriteKey(drawn, season)}`, art.svg)
-        const color = art.svg.includes('currentColor') && p.kind !== 'mushroom' ? ` color="${p.color}"` : ''
+        const color = art.svg.includes('currentColor') && p.kind !== 'mushroom' ? ` color="${escapeXml(p.color)}"` : ''
         if (popped === bed.date || sown.has(bed.date)) layer += pop(ox, oy, `<use href="#${id}"${color}/>`)
         else if (grew.has(bed.date)) layer += bounce(ox, oy, `<use href="#${id}"${color}/>`)
         else layer += `<use href="#${id}" x="${ox}" y="${oy}"${color}/>`
