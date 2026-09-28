@@ -63,9 +63,9 @@ See [SECURITY.md](SECURITY.md) for what is stored in detail and how to report a 
 ## Costs and capacity
 
 The hosted instance at `commit-garden.ianr.dev` is a free community service on Cloudflare's free plan, and it has a
-ceiling. The binding limit is 100,000 requests a day for the whole account, since every profile view is a request:
-roughly 2,000 gardens at 50 views a day each. A view serves an image drawn in advance, so the CPU and database limits
-are not the ones that bind.
+ceiling. The binding limit is 100,000 requests a day for the whole account, since every profile view is a request, so
+it holds at most 1,500 gardens (`activeGardensCeiling`): at 50 views a day each, that is 75,000 requests, with room
+left for the clicks. A view serves an image drawn in advance, so the CPU and database limits are not the ones that bind.
 
 To stay under the ceiling and keep costs at zero, the service (and every self-hosted copy) applies these limits. The
 numbers are `APP` in [`src/app/config.ts`](src/app/config.ts):

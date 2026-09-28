@@ -7,6 +7,8 @@ data/
 .wrangler/
 .dev.vars
 .env
+.env.*
+!.env.example
 .preview/
 .cache/
 wrangler.prod.toml

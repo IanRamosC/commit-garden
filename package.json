@@ -1,6 +1,6 @@
 {
   "name": "commit-garden",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A garden on a GitHub contribution graph that README visitors tend with one click",
   "directories": {
     "doc": "docs"
@@ -13,9 +13,9 @@
     "emulate": "esbuild tools/emulate.ts --bundle --platform=node --format=esm --outfile=.cache/emulate.mjs && node .cache/emulate.mjs",
     "preview": "esbuild tools/preview.ts --bundle --platform=node --format=esm --outfile=.cache/preview.mjs && node .cache/preview.mjs",
     "dev:cf": "wrangler dev",
-    "dev:node": "esbuild src/adapters/node/server.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server.mjs && node --watch dist/server.mjs",
+    "dev:node": "esbuild src/adapters/node/server.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server.mjs && node --watch --env-file-if-exists=.env dist/server.mjs",
     "build:node": "esbuild src/adapters/node/server.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server.mjs",
-    "start": "node dist/server.mjs",
+    "start": "node --env-file-if-exists=.env dist/server.mjs",
     "deploy:cf": "wrangler deploy && wrangler d1 migrations apply DB --remote",
     "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote"
   },
