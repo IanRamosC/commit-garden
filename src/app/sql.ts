@@ -12,9 +12,13 @@ export const SQL = {
   insertGarden:
     'INSERT INTO gardens (user, created_at, last_viewed_day, state, svg_dark, svg_light, version) ' +
     'VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT (user) DO NOTHING',
+  // A change clears both cached SVGs ('' = not rendered for this version); each view renders its theme.
   saveGarden:
-    'UPDATE gardens SET state = ?, svg_dark = ?, svg_light = ?, last_viewed_day = max(last_viewed_day, ?), ' +
+    "UPDATE gardens SET state = ?, svg_dark = '', svg_light = '', last_viewed_day = max(last_viewed_day, ?), " +
     'version = version + 1 WHERE user = ? AND version = ?',
+  // One fixed statement per theme, so no column name ever comes from input. No version bump.
+  saveSvgDark: "UPDATE gardens SET svg_dark = ? WHERE user = ? AND version = ? AND svg_dark = ''",
+  saveSvgLight: "UPDATE gardens SET svg_light = ? WHERE user = ? AND version = ? AND svg_light = ''",
   markViewed: 'UPDATE gardens SET last_viewed_day = ? WHERE user = ? AND last_viewed_day < ?',
   countGardens: 'SELECT count(*) AS n FROM gardens',
   // Recounts into meta: on the first read with no stored count, and after housekeeping's prune.

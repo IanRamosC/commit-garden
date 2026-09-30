@@ -7,7 +7,7 @@ import type { ThemeName } from '../render/themes'
 import { addDays } from '../rules/calendar'
 import { RULES } from '../rules/config'
 import { catchUp, createGarden } from '../rules/tick'
-import type { Garden, Hemisphere, Level } from '../rules/types'
+import type { Hemisphere, Level } from '../rules/types'
 import { APP, type AppConfig } from './config'
 import { GITHUB_GRAPHQL, fetchCalendar } from './github'
 import { landingCss, landingJs, landingPage, signSvg } from './landing'
@@ -30,8 +30,6 @@ import { mutate, type Row } from './store'
 const NO_CACHE = 'max-age=0, no-cache, no-store, must-revalidate'
 
 const utcDay = (d: Date): string => d.toISOString().slice(0, 10)
-
-const render = (g: Garden): [dark: string, light: string] => [renderGarden(g, 'dark'), renderGarden(g, 'light')]
 
 /** The calendar a garden on `today` shows: the dates of `fresh` among the 371 days ending today. */
 function windowEnding(fresh: Record<string, Level>, today: string): Record<string, Level> {
@@ -87,12 +85,27 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     return ip ? visitorHash(ip, today, p.env.SALT_SECRET) : UNKNOWN_ACTOR
   }
 
-  function gardenResponse(req: Request, row: Row, theme: ThemeName): Response {
+  /**
+   * The garden in one theme, or a 304. A theme not rendered since the last change ('') is rendered
+   * here, served, and cached in the deferred work for this version (R17): writes render nothing, so a
+   * view draws only the one theme it asks for. A render that throws serves the status SVG.
+   */
+  function gardenResponse(req: Request, user: string, row: Row, theme: ThemeName): Response {
     const etag = `"${row.version}-${theme}"`
     if (matches(req.headers.get('if-none-match'), etag)) {
       return svgResponse(null, { status: 304, etag })
     }
-    return svgResponse(theme === 'dark' ? row.svgDark : row.svgLight, { etag })
+    let svg = theme === 'dark' ? row.svgDark : row.svgLight
+    if (svg === '') {
+      try {
+        svg = renderGarden(row.garden, theme)
+      } catch (e) {
+        console.error('commit-garden: render failed:', e instanceof Error ? e.message : String(e))
+        return status('sprouting', theme)
+      }
+      later('saveSvg', store.saveSvg(user, theme, row.version, svg))
+    }
+    return svgResponse(svg, { etag })
   }
 
   /**
@@ -121,8 +134,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
         changed = true
       }
       if (!changed) return
-      const [svgDark, svgLight] = render(g)
-      if (await store.saveGarden(user, { ...row, garden: g, svgDark, svgLight }, row.version)) return
+      if (await store.saveGarden(user, { garden: g, lastViewedDay: row.lastViewedDay }, row.version)) return
       row = await store.getGarden(user)
     }
   }
@@ -138,11 +150,15 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
    * gets no more of them today. That last limit is skipped for GitHub's image proxy (`viaProxy`), whose
    * one IP stands for every README viewer; a failed lookup never counts toward it, so an outage can't
    * lock anyone out. The cheaper checks come first, and a refused lookup writes nothing.
+   *
+   * A new garden is stored with only the `theme` being viewed rendered (none for an action); the other
+   * waits for its first view. A render that fails here is left to the view, which serves the status SVG.
    */
   async function findOrCreate(
     user: string,
     today: string,
     hemisphere: Hemisphere | null,
+    theme: ThemeName | null,
     visitor: { viaProxy: boolean; actor: () => Promise<string> },
   ): Promise<Row | StatusKind> {
     const found = await store.getGarden(user)
@@ -169,8 +185,20 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     }
 
     const garden = createGarden(user, today, windowEnding(r.calendar, today), hemisphere ?? 'north')
-    const [svgDark, svgLight] = render(garden)
-    const row = { garden, svgDark, svgLight, lastViewedDay: today }
+    let svg = ''
+    if (theme) {
+      try {
+        svg = renderGarden(garden, theme)
+      } catch {
+        // stored unrendered; gardenResponse tries again and reports the failure
+      }
+    }
+    const row = {
+      garden,
+      svgDark: theme === 'dark' ? svg : '',
+      svgLight: theme === 'light' ? svg : '',
+      lastViewedDay: today,
+    }
     if (await store.insertGarden(user, row)) {
       await store.incrementMeta(`created:${today}`)
       return { ...row, version: 0 }
@@ -185,12 +213,12 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
     if (isBlocked(p.env, user)) return status('paused', theme)
     try {
       const today = utcDay(p.now())
-      const row = await findOrCreate(user, today, hemisphere, {
+      const row = await findOrCreate(user, today, hemisphere, theme, {
         viaProxy: viaImageProxy(req),
         actor: () => actorOf(req, today),
       })
       if (typeof row === 'string') return status(row, theme)
-      const res = gardenResponse(req, row, theme)
+      const res = gardenResponse(req, user, row, theme)
       if (row.lastViewedDay < today) later('markViewed', store.markViewed(user, today))
       if (row.garden.today < today || (hemisphere && hemisphere !== row.garden.hemisphere)) {
         later('refresh', refresh(user, row, today, hemisphere))
@@ -217,10 +245,13 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
       const today = utcDay(p.now())
       const actor = await actorOf(req, today)
       if (!(await allowAction(store, today, user, actor, name, config))) return redirectToProfile(user)
-      const row = await findOrCreate(user, today, null, { viaProxy: viaImageProxy(req), actor: async () => actor })
+      const row = await findOrCreate(user, today, null, null, {
+        viaProxy: viaImageProxy(req),
+        actor: async () => actor,
+      })
       if (typeof row !== 'string') {
         if (row.garden.today < today) await refresh(user, row, today, null)
-        await mutate(store, user, name === 'plant' ? plant : water, render)
+        await mutate(store, user, name === 'plant' ? plant : water)
       }
     } catch {
       // storage trouble or a save that kept conflicting: the click is lost, the redirect is not

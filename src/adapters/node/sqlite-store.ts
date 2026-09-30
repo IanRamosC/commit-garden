@@ -33,14 +33,11 @@ export function createSqliteStore(path: string): Store {
       return Number(r.changes) === 1
     },
     async saveGarden(user, row, expectedVersion) {
-      const r = q.saveGarden.run(
-        JSON.stringify(row.garden),
-        row.svgDark,
-        row.svgLight,
-        row.lastViewedDay,
-        user,
-        expectedVersion,
-      )
+      const r = q.saveGarden.run(JSON.stringify(row.garden), row.lastViewedDay, user, expectedVersion)
+      return Number(r.changes) === 1
+    },
+    async saveSvg(user, theme, version, svg) {
+      const r = (theme === 'dark' ? q.saveSvgDark : q.saveSvgLight).run(svg, user, version)
       return Number(r.changes) === 1
     },
     async markViewed(user, day) {

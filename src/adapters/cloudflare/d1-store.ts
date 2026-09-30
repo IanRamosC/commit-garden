@@ -27,15 +27,11 @@ export function createD1Store(db: D1Database): Store {
       return r?.meta.changes === 1
     },
     async saveGarden(user, row, expectedVersion) {
-      const r = await q(
-        SQL.saveGarden,
-        JSON.stringify(row.garden),
-        row.svgDark,
-        row.svgLight,
-        row.lastViewedDay,
-        user,
-        expectedVersion,
-      ).run()
+      const r = await q(SQL.saveGarden, JSON.stringify(row.garden), row.lastViewedDay, user, expectedVersion).run()
+      return r.meta.changes === 1
+    },
+    async saveSvg(user, theme, version, svg) {
+      const r = await q(theme === 'dark' ? SQL.saveSvgDark : SQL.saveSvgLight, svg, user, version).run()
       return r.meta.changes === 1
     },
     async markViewed(user, day) {

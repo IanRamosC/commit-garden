@@ -200,8 +200,9 @@ On Cloudflare, the secrets are Worker secrets (`wrangler secret put NAME`) and t
 
 ## How it works
 
-The garden is drawn when it changes, not when it is viewed: an action or the day's catch-up re-renders both themes and
-stores them, so a view is little more than one database read. There is no scheduler. The first request of a day for a
+A change renders nothing: an action or the day's catch-up saves the new state and clears both cached images. The first
+view of each theme after that draws it, serves it and caches it, so later views are little more than one database read,
+and no single request pays for the rules and both renders together. There is no scheduler. The first request of a day for a
 garden fetches the owner's calendar from GitHub and applies the missed days lazily, with randomness seeded by garden and
 date, so catching up three days at once gives the same garden as three daily ticks. Each garden is one row, with its
 state in a single JSON `state` column (see [`src/app/schema.ts`](src/app/schema.ts)), so the rules can change shape

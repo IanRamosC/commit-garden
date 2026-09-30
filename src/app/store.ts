@@ -1,16 +1,32 @@
 // The storage interface every adapter implements (design 5.5, 5.9), and the guarded read-modify-write
 // that every garden change goes through.
+import type { ThemeName } from '../render/themes'
 import { addDays } from '../rules/calendar'
 import type { Garden } from '../rules/types'
 
+/**
+ * A stored garden. `svgDark` and `svgLight` cache each theme's image for this `version`; the empty
+ * string means that theme hasn't been rendered since the last change (design 5.5, R17).
+ */
 export type Row = { garden: Garden; svgDark: string; svgLight: string; version: number; lastViewedDay: string }
+
+/** What a save writes: the garden and its view day. The cached SVGs are cleared, never written. */
+export type GardenChange = Pick<Row, 'garden' | 'lastViewedDay'>
 
 export interface Store {
   getGarden(user: string): Promise<Row | null>
   /** false if the garden already exists; a new garden adds one to the stored count */
   insertGarden(user: string, row: Omit<Row, 'version'>): Promise<boolean>
-  /** UPDATE … WHERE version = expectedVersion; false on conflict. last_viewed_day never moves back. */
-  saveGarden(user: string, row: Row, expectedVersion: number): Promise<boolean>
+  /**
+   * UPDATE … WHERE version = expectedVersion; false on conflict. Bumps the version and clears both
+   * cached SVGs to ''. last_viewed_day never moves back.
+   */
+  saveGarden(user: string, row: GardenChange, expectedVersion: number): Promise<boolean>
+  /**
+   * Caches one theme's SVG, only while the garden is still at `version` and that theme's cache is
+   * empty; false otherwise. Doesn't bump the version, so ETags stay valid.
+   */
+  saveSvg(user: string, theme: ThemeName, version: number, svg: string): Promise<boolean>
   /** writes only if last_viewed_day < day */
   markViewed(user: string, day: string): Promise<void>
   /** the count kept in `meta` under `gardens`; without one, counts the table once and stores it */
@@ -42,22 +58,21 @@ export function housekeepingCutoffs(today: string): { gardens: string; rows: str
 }
 
 /**
- * Applies `fn` to the stored garden and saves it with fresh SVGs, guarded by the version column. On a
- * conflict (another change landed between the read and the write) it re-reads and retries, up to
- * MAX_RETRIES times, so two clicks at the same moment never lose a plant.
+ * Applies `fn` to the stored garden and saves it, guarded by the version column. Nothing is rendered:
+ * the save clears both cached SVGs and each theme is drawn on its next view. On a conflict (another
+ * change landed between the read and the write) it re-reads and retries, up to MAX_RETRIES times, so
+ * two clicks at the same moment never lose a plant.
  */
 export async function mutate(
   store: Store,
   user: string,
   fn: (g: Garden) => boolean,
-  render: (g: Garden) => [dark: string, light: string],
 ): Promise<'ok' | 'unchanged' | 'missing'> {
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     const row = await store.getGarden(user)
     if (!row) return 'missing'
     if (!fn(row.garden)) return 'unchanged'
-    const [svgDark, svgLight] = render(row.garden)
-    if (await store.saveGarden(user, { ...row, svgDark, svgLight }, row.version)) return 'ok'
+    if (await store.saveGarden(user, row, row.version)) return 'ok'
   }
   throw new Error(`mutate: version conflict on ${user} after ${MAX_RETRIES} retries`)
 }
