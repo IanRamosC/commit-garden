@@ -3,6 +3,7 @@
 // stranger tomorrow and the raw IP is never stored or logged.
 import { APP, type AppConfig } from './config'
 import type { AppEnv } from './platform'
+import { parseUser } from './security'
 import type { Store } from './store'
 
 /** The actor for a request without an IP: all such visitors share one allowance. */
@@ -84,6 +85,26 @@ export async function isPaused(env: AppEnv, store: Store, what: 'actions' | 'cre
 /** Whether `user` (already lower-cased) is in the comma-separated BLOCKED_USERS. */
 export function isBlocked(env: AppEnv, user: string): boolean {
   return (env.BLOCKED_USERS ?? '').split(',').some((u) => u.trim().toLowerCase() === user)
+}
+
+/**
+ * The ALLOWED_USERS list, each name through `parseUser` (so lower-cased) and the invalid ones dropped,
+ * or null when the setting names no one: unset, empty or only commas, which lets everyone in. A list
+ * whose every entry is invalid is empty, and lets no one in: a typo doesn't open the copy to all.
+ */
+export function allowedUsers(setting: string | undefined): string[] | null {
+  const entries = (setting ?? '')
+    .split(',')
+    .map((u) => u.trim())
+    .filter((u) => u !== '')
+  if (entries.length === 0) return null
+  return entries.flatMap((u) => parseUser(u) ?? [])
+}
+
+/** Whether this copy serves `user` (already through `parseUser`): everyone, unless ALLOWED_USERS lists names. */
+export function isAllowed(env: AppEnv, user: string): boolean {
+  const allowed = allowedUsers(env.ALLOWED_USERS)
+  return allowed === null || allowed.includes(user)
 }
 
 /**

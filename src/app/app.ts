@@ -15,6 +15,8 @@ import {
   ANY_GARDEN,
   UNKNOWN_ACTOR,
   allowAction,
+  allowedUsers,
+  isAllowed,
   isBlocked,
   isPaused,
   maybeHousekeep,
@@ -47,6 +49,14 @@ function svgResponse(body: string | null, init: { status?: number; cache?: strin
   headers.set('cache-control', init.cache ?? NO_CACHE)
   if (init.etag) headers.set('etag', init.etag)
   return new Response(body, { status: init.status ?? 200, headers })
+}
+
+/** The plain-text 404 of every unknown route, and of a user this copy doesn't serve. */
+function notFound(): Response {
+  return new Response('not found', {
+    status: 404,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
+  })
 }
 
 /** Whether an If-None-Match header lists `etag` (weak validators and `*` match too). */
@@ -260,13 +270,20 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   }
 
   return async function handle(req: Request): Promise<Response> {
-    later('housekeeping', maybeHousekeep(store, utcDay(p.now())))
-    if (req.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { allow: 'GET' } })
     const url = new URL(req.url)
     const parts = url.pathname.split('/').slice(1)
+    // a user this copy doesn't serve (ALLOWED_USERS) is unknown: no store, GitHub or limit is touched
+    if (parts[0] === 'u') {
+      const user = parseUser(parts[1] ?? '')
+      if (user && !isAllowed(p.env, user)) return notFound()
+    }
+    later('housekeeping', maybeHousekeep(store, utcDay(p.now())))
+    if (req.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { allow: 'GET' } })
     switch (parts[0]) {
       case '':
-        if (parts.length === 1) return landingPage(url.origin, p.env.EXAMPLE_USER)
+        if (parts.length === 1) {
+          return landingPage(url.origin, p.env.EXAMPLE_USER, allowedUsers(p.env.ALLOWED_USERS))
+        }
         break
       case 'landing.css':
         if (parts.length === 1) return landingCss()
@@ -297,6 +314,6 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
         break
       }
     }
-    return new Response('not found', { status: 404 })
+    return notFound()
   }
 }

@@ -6,3 +6,8 @@ GITHUB_TOKEN=
 # Any long random string, e.g. the output of `openssl rand -hex 32`. Visitors are counted by a daily
 # hash of their IP with this secret; raw IPs are never stored.
 SALT_SECRET=
+
+# Not a secret, so commented out: the Deploy button asks for every name set here as a secret, and a
+# secret can't share a name with wrangler.toml's ALLOWED_USERS var. Uncomment it in .dev.vars to try
+# `wrangler dev` with a copy kept to one user (empty serves everyone).
+# ALLOWED_USERS=

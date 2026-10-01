@@ -17,7 +17,14 @@ export interface Settings {
   env: Omit<AppEnv, 'SALT_SECRET'> & { SALT_SECRET: string | undefined }
 }
 
-const PASSED_THROUGH = ['PAUSE_ACTIONS', 'PAUSE_CREATION', 'BLOCKED_USERS', 'EXAMPLE_USER', 'GITHUB_API_URL'] as const
+const PASSED_THROUGH = [
+  'PAUSE_ACTIONS',
+  'PAUSE_CREATION',
+  'BLOCKED_USERS',
+  'ALLOWED_USERS',
+  'EXAMPLE_USER',
+  'GITHUB_API_URL',
+] as const
 
 /** Reads the settings from the environment. Throws with a message meant for the operator. */
 export function readSettings(vars: Record<string, string | undefined>): Settings {

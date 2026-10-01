@@ -17,3 +17,6 @@ EXAMPLE_USER = "ianramosc"
 PAUSE_ACTIONS = ""
 PAUSE_CREATION = ""
 BLOCKED_USERS = ""
+# Comma-separated usernames this copy serves; anyone else's garden is a 404. Empty serves everyone. Set
+# it to your own username so strangers can't spend your free-plan quota and your token's rate limit.
+ALLOWED_USERS = ""

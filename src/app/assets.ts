@@ -21,6 +21,10 @@ button { padding: 0.5rem 1rem; font: inherit; font-weight: 600; color: #fff; bac
 button.quiet { background: var(--panel); border: 1px solid var(--line); color: var(--text); }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #58a6ff; outline-offset: 2px; }
 pre { margin: 1rem 0 0.5rem; padding: 1rem; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 0.8rem; line-height: 1.5; }
+.host { padding-left: 1.25rem; }
+.host li { margin: 0.5rem 0; }
+code { font-size: 0.875rem; }
+a.deploy { display: inline-block; padding: 0.25rem 0.75rem; font-weight: 600; color: #fff; background: var(--green); border-radius: 6px; text-decoration: none; }
 .status { min-height: 1.5rem; color: var(--dim); font-size: 0.875rem; }
 .js-only { display: none; }
 .js .js-only { display: block; }
@@ -34,6 +38,7 @@ export const LANDING_JS = `
   const NAME = /^[a-z\\d](?:[a-z\\d]|-(?=[a-z\\d])){0,38}$/;
   const $ = (id) => document.getElementById(id);
   document.documentElement.classList.add('js');
+  // A copy kept to its owners (ALLOWED_USERS) has no generator: nothing more to do.
   const input = $('user'), code = $('snippet'), status = $('status');
   const dark = $('example-dark'), img = $('example-img');
   if (!input || !code || !status) return;
