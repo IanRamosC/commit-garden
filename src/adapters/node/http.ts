@@ -1,4 +1,4 @@
-// The pieces of the Node server (design 5.9): its settings, the visitor's IP, the salt kept on disk,
+// The pieces of the Node server: its settings, the visitor's IP, the salt kept on disk,
 // and the conversion between node:http and web Request/Response. server.ts puts them together.
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'

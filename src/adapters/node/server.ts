@@ -1,4 +1,4 @@
-// The standalone Node server (design 5.9): node:http in front of the portable app, node:sqlite for
+// The standalone Node server: node:http in front of the portable app, node:sqlite for
 // storage, no dependencies. Built into one file, dist/server.mjs, by `build:node`.
 //
 // It logs one line, `listening on <port>`, and otherwise only failures: nothing per request, no IP

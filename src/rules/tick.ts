@@ -65,7 +65,7 @@ function openBeds(g: Garden): string[] {
 
 const stageOf = (p: Plant): number => (p.kind === 'mushroom' ? 0 : p.stage)
 
-/** Applies design 4.4 steps 1-5 and 7 for `g.today`, then moves on to the next day. */
+/** Runs one day of the rules for `g.today` (growth, rain, thirst, loss, self-sowing), then moves on to the next day. */
 export function tickDay(g: Garden, rules: Rules = RULES): void {
   const today = g.today
   const season = seasonOf(today, g.hemisphere)

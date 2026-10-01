@@ -1,5 +1,5 @@
 // The landing page's stylesheet and script as strings, so both adapters serve them with no file
-// access. They are separate files for the page's CSP (design 6): no inline style or script.
+// access. They are separate files for the page's CSP: no inline style or script.
 
 export const LANDING_CSS = `
 :root { color-scheme: dark; --bg: #0d1117; --panel: #161b22; --line: #30363d; --text: #e6edf3; --dim: #8b949e; --green: #2ea043; --wood: #8b5a2b; }

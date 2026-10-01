@@ -1,4 +1,4 @@
-// The storage interface every adapter implements (design 5.5, 5.9), and the guarded read-modify-write
+// The storage interface every adapter implements, and the guarded read-modify-write
 // that every garden change goes through.
 import type { ThemeName } from '../render/themes'
 import { addDays } from '../rules/calendar'
@@ -6,7 +6,7 @@ import type { Garden } from '../rules/types'
 
 /**
  * A stored garden. `svgDark` and `svgLight` cache each theme's image for this `version`; the empty
- * string means that theme hasn't been rendered since the last change (design 5.5, R17).
+ * string means that theme hasn't been rendered since the last change.
  */
 export type Row = { garden: Garden; svgDark: string; svgLight: string; version: number; lastViewedDay: string }
 

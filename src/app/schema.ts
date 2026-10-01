@@ -1,4 +1,4 @@
-// The one schema (design 5.5). migrations/0001_init.sql is an identical copy for Wrangler; a test keeps
+// The one schema. migrations/0001_init.sql is an identical copy for Wrangler; keep
 // them in step. The garden itself is one JSON `state` column, so the rules can change shape without a
 // migration.
 export const SCHEMA_SQL = `CREATE TABLE IF NOT EXISTS gardens (user TEXT PRIMARY KEY, created_at TEXT NOT NULL, last_viewed_day TEXT NOT NULL,

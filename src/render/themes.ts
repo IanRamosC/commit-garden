@@ -1,4 +1,4 @@
-// The two colour themes. They share every shape and swap only the colours (design 4.8).
+// The two colour themes. They share every shape and swap only the colours.
 
 export type ThemeName = 'dark' | 'light'
 

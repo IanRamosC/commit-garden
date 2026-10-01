@@ -1,4 +1,4 @@
-// The Cloudflare Workers entry (design 5.9): D1 for storage, CF-Connecting-IP for the visitor, and
+// The Cloudflare Workers entry: D1 for storage, CF-Connecting-IP for the visitor, and
 // ctx.waitUntil for the work finished after the response. The settings are wrangler.toml's [vars]; the
 // two secrets, GITHUB_TOKEN and SALT_SECRET, are Worker secrets (.dev.vars.example lists them).
 import { createApp } from '../../app/app'

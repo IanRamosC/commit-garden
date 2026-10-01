@@ -1,4 +1,4 @@
-# The standalone Node server (design 5.9). The image holds only the bundled server: no source, no
+# The standalone Node server. The image holds only the bundled server: no source, no
 # node_modules (node:sqlite is built in) and no development dependencies.
 # The base is node:22-alpine, pinned by digest (`docker buildx imagetools inspect node:22-alpine`).
 

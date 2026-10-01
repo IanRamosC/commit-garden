@@ -1,4 +1,4 @@
-// The landing page at GET / (design 3, 4.8, 6): what the garden is, a live example, a snippet
+// The landing page at GET /: what the garden is, a live example, a snippet
 // generator, and the privacy and self-hosting notes. A copy kept to its owners by ALLOWED_USERS shows
 // their garden and how to host your own instead of the generator. System fonts and no external
 // requests; the style and script are served from /landing.css and /landing.js so the CSP needs no
@@ -29,7 +29,7 @@ export function signSvg(): string {
   )
 }
 
-/** The README snippet of design 3, with `user` in place of the name. */
+/** The README snippet, with `user` in place of the name. */
 function snippet(origin: string, user: string): string {
   const base = `${origin}/u/${user}`
   return `<a href="${base}">

@@ -2,7 +2,7 @@
 # the salt is generated into the volume on the first start.
 services:
   commit-garden:
-    image: ghcr.io/ianramosc/commit-garden:latest
+    build: .
     env_file: .env
     ports:
       - '8080:8080'

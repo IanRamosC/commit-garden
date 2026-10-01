@@ -1,4 +1,4 @@
-// The per-garden daily gate on GitHub refreshes (design 5.7: each garden catches up at most once a
+// The per-garden daily gate on GitHub refreshes (each garden catches up at most once a
 // day). The lazy catch-up after a view and the catch-up an action needs both pass through it, so a
 // GitHub that times out or rate-limits is asked at most `refreshAttemptsPerDay` times a day per garden.
 // The meta key ends in `:YYYY-MM-DD`, so housekeeping prunes it.

@@ -1,4 +1,4 @@
-// Input checks and response headers (design 6, Input and Responses). Every value a visitor sends goes
+// Input checks and response headers. Every value a visitor sends goes
 // through one of the parsers below; nothing else from the request is used, and none of it is written
 // into an SVG or a page.
 import type { ThemeName } from '../render/themes'

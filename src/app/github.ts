@@ -1,4 +1,4 @@
-// Reads a user's public contribution calendar from GitHub's GraphQL API (design 5.5, 5.7). The token
+// Reads a user's public contribution calendar from GitHub's GraphQL API. The token
 // needs no permissions. Every failure (network, timeout, HTTP status, rate limit, odd shape) comes back
 // as { status: 'error' } and never throws, so a slow GitHub can't break an image. The token is only
 // ever put in the Authorization header: never logged, never returned.

@@ -1,4 +1,4 @@
-// Abuse limits, the referrer check, kill switches and the daily housekeeping (design 5.2 and 6). A
+// Abuse limits, the referrer check, kill switches and the daily housekeeping. A
 // visitor is known only by a hash of their IP keyed by a secret and the day, so the same visitor is a
 // stranger tomorrow and the raw IP is never stored or logged.
 import { APP, type AppConfig } from './config'
@@ -108,7 +108,7 @@ export function isAllowed(env: AppEnv, user: string): boolean {
 }
 
 /**
- * Runs `store.housekeeping` once per UTC day, from the first request that sees the day (design 5.2).
+ * Runs `store.housekeeping` once per UTC day, from the first request that sees the day.
  * Two requests racing at midnight may both prune, which is harmless.
  */
 export async function maybeHousekeep(store: Store, today: string): Promise<void> {

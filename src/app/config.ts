@@ -1,4 +1,4 @@
-// The app's tunables (design 5.5, 5.7.1 and 6). The game rules' numbers live in src/rules/config.ts.
+// The app's tunables. The game rules' numbers live in src/rules/config.ts.
 export const APP = {
   newGardensPerDay: 1000,
   lookupsPerDay: 5000,

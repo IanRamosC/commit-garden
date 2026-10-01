@@ -1,14 +1,9 @@
-.prototype/
-.plan/
-.superpowers/
 node_modules/
 dist/
 data/
 .wrangler/
-.dev.vars
 .env
 .env.*
 !.env.example
-.preview/
-.cache/
+.dev.vars
 wrangler.prod.toml

@@ -1,4 +1,4 @@
-// The portable HTTP app (design 5.4-5.8): web Request in, Response out, routed by a plain switch.
+// The portable HTTP app: web Request in, Response out, routed by a plain switch.
 import { plant, water } from '../rules/actions'
 import { buttonSvg, type ButtonName } from '../render/buttons'
 import { renderGarden } from '../render/garden'
@@ -97,7 +97,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
 
   /**
    * The garden in one theme, or a 304. A theme not rendered since the last change ('') is rendered
-   * here, served, and cached in the deferred work for this version (R17): writes render nothing, so a
+   * here, served, and cached in the deferred work for this version: writes render nothing, so a
    * view draws only the one theme it asks for. A render that throws serves the status SVG.
    */
   function gardenResponse(req: Request, user: string, row: Row, theme: ThemeName): Response {
@@ -150,7 +150,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   }
 
   /**
-   * The stored garden, or a new one made from the owner's calendar on first sight (design 5.5). The
+   * The stored garden, or a new one made from the owner's calendar on first sight. The
    * garden image and the actions both go through this. A status kind means there is no garden to
    * show or act on: the user doesn't exist, or creation is paused, capped or waiting on GitHub.
    *
@@ -241,7 +241,7 @@ export function createApp(p: Platform, config: AppConfig = APP): (req: Request) 
   }
 
   /**
-   * A click on plant or water (design 5.4, 5.7). A stale garden is caught up first, while the visitor
+   * A click on plant or water. A stale garden is caught up first, while the visitor
    * waits; if the refresh gate is closed or GitHub fails, the action applies to the garden as it is, one
    * day behind. A click on a blocked garden, from another site, while actions are paused or over the
    * visitor's or the garden's daily limit changes nothing, and those checks come first, so a rejected

@@ -1,4 +1,4 @@
-// What an adapter hands the portable app (design 5.9): storage, the visitor's IP, a way to finish work
+// What an adapter hands the portable app: storage, the visitor's IP, a way to finish work
 // after the response, the configuration, a clock and fetch.
 import type { Store } from './store'
 
