@@ -1,4 +1,6 @@
 // Small static images shown instead of a garden: still sprouting, unknown user, service paused.
+// The copy is pixel lettering, like the garden's (./font).
+import { pixelText } from './font'
 import { escapeXml } from './garden'
 import { sign } from './sign'
 import { THEMES, type ThemeName } from './themes'
@@ -22,8 +24,7 @@ export function statusSvg(kind: StatusKind, theme: ThemeName): string {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges" role="img">` +
     `<title>${text}</title><desc>${text}</desc>` +
-    `<style>text{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:${T.dim}}.big{font-size:14px;fill:${T.text}}</style>` +
-    `<rect width="100%" height="100%" fill="${T.bg}" rx="6"/>${sign(false, T)}` +
-    `<text x="${W - 20}" y="24" text-anchor="end">${text}</text>${sprout}</svg>`
+    `<rect width="100%" height="100%" fill="${T.bg}" rx="6"/>${sign(false, T, 30, 8)}` +
+    `${pixelText(COPY[kind], W - 30, 14, 2, T.dim, 'end')}${sprout}</svg>`
   )
 }

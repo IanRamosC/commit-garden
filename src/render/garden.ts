@@ -1,30 +1,51 @@
-// Draws a garden as an SVG string: the wooden sign and status line, the raised beds, the plants,
-// the season's weather and critters, and a one-time animation for the newest change.
+// Draws a garden as an SVG string: the wooden sign and status line, the month labels, the raised
+// beds, the plants, the season's weather and critters, and a one-time animation for the newest change.
+// Every label is pixel art (./font): the image uses no font.
 // Pure and deterministic: the same garden and theme always give the same bytes.
-import { daysBetween, gridPosition, seasonOf } from '../rules/calendar'
+import { gridPosition, seasonOf } from '../rules/calendar'
 import { rng } from '../rules/random'
 import type { Garden, Level, Plant, Season } from '../rules/types'
 import { compact } from './compact'
-import { sign } from './sign'
+import { ICONS, iconRects, iconWidth, pixelText, textPath, textWidth, type Icon } from './font'
+import { SIGN_H, SIGN_POST, SIGN_W, sign } from './sign'
 import { HEAD_H, ROBIN, snowman, sprite, spriteKey } from './sprites'
 import { THEMES, type Theme, type ThemeName } from './themes'
 
 const W = 760
-const H = 225
-/** bed size, gap between columns, left edge, top row, rise per soil level, row pitch */
-const C = 12
+/** bed size, gap between columns, column pitch, top row, rise per soil level, row pitch */
+const C = 11
 const GAP = 2
-/** the grid's left edge; a calendar that starts mid-week spans 54 columns and shifts left to fit */
-const X0 = 20
-const Y0 = 92
+const PITCH = C + GAP
+const Y0 = 62
 const RISE = 3
 const ROW = C + GAP + 2
-/** No plant is drawn higher than this, so the sign and the news line stay readable. */
-const CEILING = 52
+/** the bottom row's front face ends here; the image keeps a margin below it */
+const H = Y0 + 6 * ROW + C + 2 + 14
+/** The sign and the two header lines; month labels sit just above the beds. */
+const SIGN_Y = 8
+const LINE1_Y = 11
+const LINE2_Y = 27
+const MONTH_Y = 44
+/** No plant under the sign or the header text is drawn higher than this, so they stay readable. */
+const CEILING = LINE2_Y + 10 + 3
+/** Elsewhere plants may grow up to here. */
+const SKY = 6
 /** The render's own random stream, apart from the rules' streams. */
 const RENDER_COUNTER = 2_000_000
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
-const ICON: Record<Season, string> = { spring: '🌸', summer: '☀️', autumn: '🍂', winter: '❄️' }
+/** The leading emoji of a news line, drawn as a pixel icon. */
+const NEWS_ICON: [string, Icon][] = [
+  ['⛄', ICONS.snowman],
+  ['✨', ICONS.sparkle],
+  ['🐦', ICONS.robin],
+  ['🌧', ICONS.rain],
+  ['🍄', ICONS.mushroom],
+  ['🌸', ICONS.spring],
+  ['☀️', ICONS.summer],
+  ['🍂', ICONS.autumn],
+  ['❄️', ICONS.winter],
+]
 const SEASON_NAME: Record<Season, string> = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' }
 
 export function escapeXml(s: string): string {
@@ -46,64 +67,125 @@ interface Bed {
   y: number
 }
 
-/** Every bed with its position, in drawing order: the back row (Sunday) first, then week by week. */
-function layout(calendar: Record<string, Level>): Bed[] {
+interface Grid {
+  /** every bed, in drawing order: the back row (Sunday) first, then week by week */
+  beds: Bed[]
+  /** the grid's left and right edges */
+  left: number
+  right: number
+  /** each month's label and the x of the column where it starts */
+  months: [string, number][]
+}
+
+const DAY_NUMBERS = new Map<string, number>()
+
+/** Days since the epoch, cached: the same dates are laid out on every render. */
+function dayNumber(date: string): number {
+  let n = DAY_NUMBERS.get(date)
+  if (n === undefined) {
+    if (DAY_NUMBERS.size > 4000) DAY_NUMBERS.clear()
+    n = Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000)
+    DAY_NUMBERS.set(date, n)
+  }
+  return n
+}
+
+/**
+ * Lays the calendar out as GitHub does: one column per week, Sunday on top, so the oldest column is
+ * partial from the bottom and the newest partial from the top. The grid is centred, whether the
+ * calendar spans 53 or 54 columns, so nothing reaches past its edges.
+ */
+function layout(calendar: Record<string, Level>): Grid {
   const dates = Object.keys(calendar).sort()
   const first = dates[0]
-  if (first === undefined) return []
+  if (first === undefined) return { beds: [], left: 0, right: W, months: [] }
   const { weekday: firstWeekday } = gridPosition({ [first]: 0 }, first)
-  const span = daysBetween(first, dates[dates.length - 1] as string) + firstWeekday
+  const span = dayNumber(dates[dates.length - 1] as string) - dayNumber(first) + firstWeekday
   const columns = Math.floor(span / 7) + 1
-  const x0 = Math.max(0, Math.min(X0, W - (columns * (C + GAP) - GAP)))
+  const width = columns * PITCH - GAP
+  const x0 = Math.max(0, Math.floor((W - width) / 2))
+  const months: [string, number][] = []
+  const day0 = dayNumber(first)
   const beds = dates.map((date, i): Bed => {
-    const index = daysBetween(first, date) + firstWeekday
+    const index = dayNumber(date) - day0 + firstWeekday
     const week = Math.floor(index / 7)
     const weekday = index % 7
     const level = calendar[date] as Level
-    return { date, i, week, weekday, level, x: x0 + week * (C + GAP), y: Y0 + weekday * ROW - level * RISE }
+    const x = x0 + week * PITCH
+    // a month is labelled over the first column that holds its 1st (GitHub's convention)
+    if (date.endsWith('-01')) months.push([MONTHS[Number(date.slice(5, 7)) - 1] as string, x])
+    return { date, i, week, weekday, level, x, y: Y0 + weekday * ROW - level * RISE }
   })
-  return beds.sort((a, b) => a.weekday - b.weekday || a.week - b.week)
-}
-
-/** 1 on the first day of the season. */
-function dayOfSeason(g: Garden, season: Season): number {
-  let month = Number(g.today.slice(5, 7)) - 1
-  let year = Number(g.today.slice(0, 4))
-  for (let k = 0; k < 2; k++) {
-    const prev = (month + 11) % 12
-    if (seasonOf(`2000-${String(prev + 1).padStart(2, '0')}-01`, g.hemisphere) !== season) break
-    if (prev === 11) year--
-    month = prev
-  }
-  const start = `${String(year).padStart(4, '0')}-${String(month + 1).padStart(2, '0')}-01`
-  return daysBetween(start, g.today) + 1
+  beds.sort((a, b) => a.weekday - b.weekday || a.week - b.week)
+  return { beds, left: x0, right: x0 + width, months }
 }
 
 interface Summary {
   plants: number
-  giants: number
   status: string
 }
 
 function summarise(g: Garden, season: Season): Summary {
   let plants = 0
-  let giants = 0
-  let thirsty = 0
-  for (const p of Object.values(g.plants)) {
-    if (p.kind === 'mushroom') continue
-    plants++
-    if (p.stage >= 5) giants++
-    if (p.thirst) thirsty++
+  for (const p of Object.values(g.plants)) if (p.kind !== 'mushroom') plants++
+  const status = season === 'winter' ? 'resting under the snow' : g.wateredDay === g.today ? 'watered today' : 'thirsty'
+  return { plants, status }
+}
+
+/** The month labels, faint, in one path. Labels too close to the next one are dropped. */
+function monthLabels(months: [string, number][], left: number, T: Theme): string {
+  const key = `${T.dim}|${months.join(';')}`
+  let out = MONTH_MEMO.get(key)
+  if (out === undefined) {
+    if (MONTH_MEMO.size > 100) MONTH_MEMO.clear()
+    out = drawMonths(months, left, T)
+    MONTH_MEMO.set(key, out)
   }
-  const status =
-    season === 'winter'
-      ? 'resting under the snow'
-      : g.wateredDay === g.today
-        ? 'watered today'
-        : thirsty
-          ? `${thirsty} thirsty`
-          : 'needs water today'
-  return { plants, giants, status }
+  return out
+}
+const MONTH_MEMO = new Map<string, string>()
+
+function drawMonths(months: [string, number][], left: number, T: Theme): string {
+  let d = ''
+  months.forEach(([name, x], k) => {
+    const next = months[k + 1]
+    if (next && next[1] - x < textWidth(name) + 6) return
+    if (x < left) return
+    d += textPath(name, x, MONTH_Y)
+  })
+  return d ? `<path d="${d}" fill="none" stroke="${T.dim}" opacity=".7"/>` : ''
+}
+
+/** A right-aligned header line: an optional icon, then text parts in their colours. Returns its left edge. */
+function headerLine(right: number, y: number, icon: Icon | null, parts: [string, string][]): [string, number] {
+  const S = 2
+  let x = right
+  let out = ''
+  for (let k = parts.length - 1; k >= 0; k--) {
+    const [text, fill] = parts[k] as [string, string]
+    out = pixelText(text, x, y, S, fill, 'end') + out
+    x -= textWidth(text) * S
+  }
+  if (icon) {
+    x -= 6 + iconWidth(icon) * S
+    out = compact(iconRects(icon, x, y, S)) + out
+  }
+  return [out, x]
+}
+
+/** Splits a news line into its pixel icon (for a known leading emoji) and its words. */
+function newsParts(news: string): [Icon | null, string] {
+  for (const [emoji, icon] of NEWS_ICON) {
+    if (news.startsWith(emoji))
+      return [
+        icon,
+        news
+          .slice(emoji.length)
+          .replace(/^\uFE0F/, '')
+          .trim(),
+      ]
+  }
+  return [null, news]
 }
 
 /** The beds as a few merged paths: per soil level the front faces, then the tops; then pebbles or snow. */
@@ -168,18 +250,38 @@ function critter(path: string, kind: string, dur: number, begin: number): string
   return `<g>${body}<animateMotion path="${path}" dur="${+dur.toFixed(2)}s" begin="${begin}s" repeatCount="indefinite"/></g>`
 }
 
-/** Things drifting down over the whole garden: petals in spring, leaves in autumn, snow in winter. */
-function weather(season: Season, T: Theme, r: () => number): string {
-  if (season === 'summer') return ''
-  const [fill, n, size] =
-    season === 'spring' ? ['#ffc0d9', 10, 2] : season === 'autumn' ? ['#db6d28', 18, 2] : [T.snow, 60, 1]
+/** Small leaf shapes for autumn, a few pixels each. */
+const LEAVES = ['M0 0h2v1h-2zM1 1h2v1h-2z', 'M1 0h2v1h-2zM0 1h2v1h-2z', 'M0 0h1v1h-1zM1 1h2v1h-2z'] as const
+const LEAF_COLORS = ['#db6d28', '#d29922', '#bd561d'] as const
+
+/**
+ * Things drifting down over the whole garden: petals in spring, leaves in autumn, snow in winter, or
+ * rain on a day it rained. Only one kind plays at once.
+ */
+function weather(season: Season, rainy: boolean, T: Theme, r: () => number): string {
   let g = ''
+  if (rainy) {
+    for (let k = 0; k < 28; k++) {
+      const x = Math.round(r() * W)
+      const dur = 0.9 + r() * 0.5
+      g += `<rect width="1" height="4" fill="#79c0ff" opacity=".45"><animateMotion path="M${x} -6v${H + 12}" dur="${dur.toFixed(1)}s" begin="-${(r() * dur).toFixed(1)}s" repeatCount="indefinite"/></rect>`
+    }
+    return g
+  }
+  if (season === 'summer') return ''
+  const n = season === 'spring' ? 10 : season === 'autumn' ? 10 : 60
   for (let k = 0; k < n; k++) {
     const x = Math.round(r() * W)
-    const dur = 5 + r() * 6
+    const dur = 6 + r() * 6
     const sway = Math.round(8 + r() * 16)
     const begin = r() * dur
-    g += `<rect width="${size}" height="${size}" fill="${fill}" opacity=".85"><animateMotion path="M${x} -4q${sway} ${H / 3} 0 ${H / 2}t0 ${H / 2 + 8}" dur="${dur.toFixed(1)}s" begin="-${begin.toFixed(1)}s" repeatCount="indefinite"/></rect>`
+    const motion = `<animateMotion path="M${x} -4q${sway} ${Math.round(H / 3)} 0 ${Math.round(H / 2)}t0 ${Math.round(H / 2) + 8}" dur="${dur.toFixed(1)}s" begin="-${begin.toFixed(1)}s" repeatCount="indefinite"/>`
+    if (season === 'autumn') {
+      g += `<path d="${LEAVES[k % 3]}" fill="${LEAF_COLORS[k % 3]}">${motion}</path>`
+    } else {
+      const [fill, size] = season === 'spring' ? ['#ffc0d9', 2] : [T.snow, 1 + (k % 4 === 0 ? 1 : 0)]
+      g += `<rect width="${size}" height="${size}" fill="${fill}" opacity=".85">${motion}</rect>`
+    }
   }
   return g
 }
@@ -189,18 +291,39 @@ export function renderGarden(g: Garden, theme: ThemeName): string {
   const season = seasonOf(g.today, g.hemisphere)
   const winter = season === 'winter'
   const r = rng(g.user, g.today, RENDER_COUNTER)
-  const all = layout(g.calendar)
+  const grid = layout(g.calendar)
+  const all = grid.beds
   const lastWeek = all.reduce((m, b) => Math.max(m, b.week), 0)
-  const { plants, giants, status } = summarise(g, season)
+  const { plants, status } = summarise(g, season)
   const last = g.last
   const grew = new Set(last?.kind === 'day' ? last.grew : [])
   const sown = new Set(last?.kind === 'day' ? last.sown : [])
   const popped = last?.kind === 'plant' || last?.kind === 'snowman' ? last.date : null
 
-  let body = sign(winter, T)
-  body += `<text x="${W - 20}" y="24" text-anchor="end">day ${dayOfSeason(g, season)} · ${ICON[season]} ${season} · ${plants} plants · ${giants} giants · ${escapeXml(status)}</text>`
-  if (g.news) body += `<text x="${W - 20}" y="44" text-anchor="end">${escapeXml(g.news)}</text>`
+  const signX = grid.left
+  let body = sign(winter, T, signX, SIGN_Y)
+  const [line1, left1] = headerLine(grid.right, LINE1_Y, ICONS[season], [
+    [season, T.text],
+    [` · ${status}`, T.dim],
+  ])
+  body += line1
+  let headerLeft = left1
+  if (g.news) {
+    const [icon, words] = newsParts(g.news)
+    const [line2, left2] = headerLine(grid.right, LINE2_Y, icon, [[words, T.dim]])
+    body += line2
+    headerLeft = Math.min(headerLeft, left2)
+  }
+  body += monthLabels(grid.months, grid.left, T)
   body += beds(all, g, season, lastWeek, T)
+  // the highest a plant may reach at x: below the sign and the header text, open sky elsewhere
+  const signRight = signX + SIGN_W
+  const ceilingAt = (x: number, reach: number): number =>
+    x + reach > signX - 2 && x - reach < signRight + 2
+      ? SIGN_Y + SIGN_H + SIGN_POST + 3
+      : x + reach > headerLeft - 4
+        ? CEILING
+        : SKY
 
   // plants: each distinct sprite is defined once and placed with <use>
   const ids = new Map<string, string>()
@@ -218,14 +341,14 @@ export function renderGarden(g: Garden, theme: ThemeName): string {
   const heads: [number, number, number][] = [] // x, y, stage
   let layer = ''
   for (const bed of all) {
-    const ox = bed.x + C / 2
+    const ox = bed.x + Math.floor(C / 2)
     const oy = bed.y + C - 3
     const p = g.plants[bed.date]
     if (p) {
       // the tallest stage that still fits below the header
       let drawn: Plant = p
       let art = sprite(drawn, season, T)
-      while (drawn.kind !== 'mushroom' && drawn.stage > 1 && oy + art.top < CEILING) {
+      while (drawn.kind !== 'mushroom' && drawn.stage > 1 && oy + art.top < ceilingAt(ox, art.reach)) {
         drawn = { ...drawn, stage: drawn.stage - 1 }
         art = sprite(drawn, season, T)
       }
@@ -277,13 +400,14 @@ export function renderGarden(g: Garden, theme: ThemeName): string {
         body += critter(tour(Math.min(4, top.length - 1)), 'bee', top.length * 1.4, 0.5)
     }
   }
-  body += weather(season, T, r)
-
-  // the newest change plays once on load
-  if (last?.kind === 'water' && !winter) {
+  // the newest change plays once on load; a watering replaces the drifting weather for that view
+  const watering = last?.kind === 'water' && !winter
+  const rained = !winter && g.news.startsWith('🌧')
+  if (!watering) body += weather(season, rained, T, r)
+  if (watering) {
     let drops = ''
     for (let k = 0; k < 70; k++) {
-      drops += `<rect x="${Math.round(r() * W)}" y="${30 + Math.round(r() * 170)}" width="1" height="6" fill="#79c0ff"/>`
+      drops += `<rect x="${Math.round(r() * W)}" y="${20 + Math.round(r() * (H - 30))}" width="1" height="6" fill="#79c0ff"/>`
     }
     body += `<g opacity="0"><animate attributeName="opacity" values="0;.6;0" dur="1.2s" fill="freeze"/>${compact(drops)}</g>`
   }
@@ -293,11 +417,10 @@ export function renderGarden(g: Garden, theme: ThemeName): string {
   }
 
   const title = `commit-garden for @${escapeXml(g.user)}`
-  const desc = `${SEASON_NAME[season]}. ${plants} plants, ${giants} giants, ${escapeXml(status)}.`
+  const desc = `${SEASON_NAME[season]}. ${plants} plants, ${escapeXml(status)}.${g.news ? ` ${escapeXml(newsParts(g.news)[1])}` : ''}`
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges" role="img">` +
     `<title>${title}</title><desc>${desc}</desc>` +
-    `<style>text{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:${T.dim}}.big{font-size:14px;fill:${T.text}}</style>` +
     `<defs><clipPath id="edge"><rect width="${W}" height="${H}" rx="6"/></clipPath>${defs}</defs>` +
     `<rect width="100%" height="100%" fill="${bg}" rx="6"/>${body}</svg>`
   )

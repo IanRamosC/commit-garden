@@ -9,7 +9,8 @@ export const RULES = {
   maxSnowmen: 12,
   catchUpCap: 14,
   calendarDays: 371,
-  creationLookback: 30,
+  /** creation: stages gained per square root of a plant's age in weeks (design 4.7) */
+  creationGrowth: 1.6,
   flowerColors: ['#ff7b72', '#d2a8ff', '#ffa657', '#79c0ff', '#f778ba', '#e3b341'],
   gold: '#ffd33d',
   flowerSpecies: ['poppy', 'poppy', 'daisy', 'tulip', 'lavender'],

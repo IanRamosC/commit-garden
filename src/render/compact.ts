@@ -12,7 +12,8 @@ export function compact(svg: string): string {
   const rest = svg.replace(RECT, (_, x: string, y: string, w: string, h: string, fill: string) => {
     let d = byFill.get(fill)
     if (!d) byFill.set(fill, (d = []))
-    d.push(`M${+x} ${+y}h${+w}v${+h}h-${+w}z`)
+    // no closing `z`: a fill closes each subpath by itself; a negative y needs no separating space
+    d.push(`M${+x}${+y < 0 ? '' : ' '}${+y}h${+w}v${+h}h-${+w}`)
     return ''
   })
   let paths = ''

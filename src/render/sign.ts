@@ -1,14 +1,78 @@
-// The wooden "tend my garden" sign, shared by the garden and the status images.
+// The wooden "tend my garden" sign, shared by the garden, the status images and the landing page.
+// Everything on it is pixel art, the lettering included (./font).
+import { compact } from './compact'
+import { pixelText, textWidth } from './font'
 import type { Theme } from './themes'
 
-/** The sign at the top left, 14..184 wide; in winter it wears snow and icicles. */
-export function sign(winter: boolean, T: Theme): string {
+const TEXT = 'tend my garden'
+const SCALE = 2
+
+export const WOOD = '#8b5a2b'
+export const WOOD_DARK = '#5c3b1c'
+export const WOOD_LIGHT = '#a0703d'
+export const WOOD_SEAM = '#7a4c22'
+export const INK = '#fff4dc'
+export const INK_SHADOW = '#3d2610'
+
+/** The plank's size; the posts hang `SIGN_POST` pixels below it. */
+export const SIGN_W = textWidth(TEXT) * SCALE + 22
+export const SIGN_H = 22
+export const SIGN_POST = 7
+
+const rect = (x: number, y: number, w: number, h: number, fill: string): string =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`
+
+/** A wooden plank with a dark rim, a lit top edge, a seam and two nails, at (x, y). */
+export function plank(x: number, y: number, w: number, h: number): string {
+  return compact(
+    // the rim skips the corner pixels, a pixel-art rounded corner
+    rect(x + 1, y, w - 2, h, WOOD_DARK) +
+      rect(x, y + 1, w, h - 2, WOOD_DARK) +
+      rect(x + 1, y + 1, w - 2, h - 3, WOOD) +
+      rect(x + 1, y + 1, w - 2, 1, WOOD_LIGHT) +
+      rect(x + 1, y + Math.floor(h / 2), w - 2, 1, WOOD_SEAM) +
+      rect(x + 3, y + 3, 2, 2, WOOD_DARK) +
+      rect(x + w - 5, y + 3, 2, 2, WOOD_DARK),
+  )
+}
+
+/** The sign with its top-left corner at (x, y); in winter it wears snow and icicles. */
+export function sign(winter: boolean, T: Theme, x = 14, y = 8): string {
+  const key = `${winter}|${T.snow}|${T.ice}|${x}|${y}`
+  let s = MEMO.get(key)
+  if (s === undefined) {
+    if (MEMO.size > 50) MEMO.clear()
+    s = drawSign(winter, T, x, y)
+    MEMO.set(key, s)
+  }
+  return s
+}
+const MEMO = new Map<string, string>()
+
+function drawSign(winter: boolean, T: Theme, x: number, y: number): string {
+  const w = SIGN_W
+  const posts = compact(
+    rect(x + 14, y + SIGN_H - 1, 4, SIGN_POST + 1, WOOD_DARK) +
+      rect(x + w - 18, y + SIGN_H - 1, 4, SIGN_POST + 1, WOOD_DARK),
+  )
+  const tx = x + w / 2
+  const ty = y + 6
   let s =
-    '<path d="M14 8h170v24h-170z" fill="#8b5a2b"/><path d="M14 30h170v3h-170zM18 12h2v2h-2zM178 12h2v2h-2zM96 33h6v20h-6z" fill="#5c3b1c"/>' +
-    '<text x="99" y="25" text-anchor="middle" class="big" style="fill:#fff4dc">tend my garden</text>'
+    posts +
+    plank(x, y, w, SIGN_H) +
+    pixelText(TEXT, tx, ty + 1, SCALE, INK_SHADOW, 'middle') +
+    pixelText(TEXT, tx, ty, SCALE, INK, 'middle')
   if (winter) {
-    s += `<path d="M12 5h174v4h-174zM20 4h30v1h-30zM120 4h40v1h-40z" fill="${T.snow}"/>`
-    s += `<path d="M30 33h2v3h-2zM58 33h2v5h-2zM61 33h1v2h-1zM140 33h2v4h-2zM166 33h1v3h-1z" fill="${T.ice}"/>`
+    s += compact(
+      rect(x - 2, y - 3, w + 4, 4, T.snow) + rect(x + 6, y - 4, 30, 1, T.snow) + rect(x + w - 50, y - 4, 36, 1, T.snow),
+    )
+    s += compact(
+      rect(x + 22, y + SIGN_H, 2, 3, T.ice) +
+        rect(x + 44, y + SIGN_H, 2, 5, T.ice) +
+        rect(x + 47, y + SIGN_H, 1, 2, T.ice) +
+        rect(x + w - 40, y + SIGN_H, 2, 4, T.ice) +
+        rect(x + w - 10, y + SIGN_H, 1, 3, T.ice),
+    )
   }
   return s
 }

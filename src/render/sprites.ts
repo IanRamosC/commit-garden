@@ -10,21 +10,54 @@ const OUTLINE = '#0d111799'
 const GOLD = '#ffd33d'
 const DRY_PETAL = '#8b7d6b'
 
+const MOUND = '#7a5230'
+const MOUND_TOP = '#9a6b3c'
+const SEED_SKIN = '#ecd29c'
+const SEED_SHINE = '#fff6dc'
+const STEM = '#3fb950'
+const LEAF = '#2ea043'
+const LEAF_HI = '#56d364'
+const DRY_STEM = '#8a7a4a'
+const DRY_LEAF = '#6e6234'
+
 /** Flower height above the bed, by stage. */
-export const HEAD_H = [0, 4, 7, 9, 15, 23, 33, 44] as const
-const HEAD_R = [0, 0, 1, 2, 3, 5, 7, 9] as const
-const TREE_H = [0, 0, 0, 10, 16, 24, 34, 46] as const
-const TREE_R = [0, 0, 0, 4, 6, 8, 11, 14] as const
+export const HEAD_H = [0, 6, 11, 12, 16, 21, 27, 34] as const
+const HEAD_R = [0, 0, 1, 3, 4, 5, 7, 8] as const
+const TREE_H = [0, 0, 0, 8, 12, 17, 23, 30] as const
+const TREE_R = [0, 0, 0, 5, 6, 8, 10, 12] as const
 
 const px = (x: number, y: number, w: number, h: number, fill: string): string =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`
+
+/**
+ * A sprite in two layers: every outline goes under every fill, so a rectangle's 1-pixel outline
+ * never covers a neighbouring fill. The outline is what keeps thin stems readable at README size.
+ */
+class Art {
+  private under = ''
+  private over = ''
+  /** a filled rectangle with a 1-pixel dark outline */
+  o(x: number, y: number, w: number, h: number, fill: string): this {
+    this.under += px(x - 1, y - 1, w + 2, h + 2, OUTLINE)
+    this.over += px(x, y, w, h, fill)
+    return this
+  }
+  /** a filled rectangle with no outline (highlights, details) */
+  f(x: number, y: number, w: number, h: number, fill: string): this {
+    this.over += px(x, y, w, h, fill)
+    return this
+  }
+  svg(): string {
+    return compact(this.under + this.over)
+  }
+}
 
 /** A pixel disc: two overlapping rectangles. */
 export const blob = (x: number, y: number, r: number, fill: string): string =>
   px(x - r, y - r + 1, 2 * r + 1, 2 * r - 1, fill) + px(x - r + 1, y - r, 2 * r - 1, 2 * r + 1, fill)
 
 function pine(h: number, tiers: number, halfW: number, fill: string, hi: string, snow: string | null): string {
-  let g = px(-1, -h, 2, h, '#6b4423')
+  let g = px(-2, -h - 1, 4, h + 1, OUTLINE) + px(-1, -h, 2, h, '#6b4423')
   const tierH = Math.max(4, Math.round(halfW * 1.2))
   const rowWidth = (j: number, hw: number): number => 1 + 2 * Math.round((j / (tierH - 1)) * hw)
   for (let k = 0; k < tiers; k++) {
@@ -52,7 +85,7 @@ function pine(h: number, tiers: number, halfW: number, fill: string, hi: string,
 
 function bareOak(h: number, r: number, T: Theme): string {
   // a forked trunk; each branch steps outward and up, with snow resting on top
-  let g = px(-1, -h, 3, h, T.bark)
+  let g = px(-2, -h - 1, 5, h + 1, OUTLINE) + px(-1, -h, 3, h, T.bark)
   const arms: [number, number][] = [
     [-1, 0.9],
     [1, 0.7],
@@ -157,7 +190,7 @@ function tree(p: Extract<Plant, { kind: 'tree' }>, season: Season, T: Theme): st
     : season === 'autumn'
       ? ['#bd561d', '#db6d28', '#d29922']
       : ['#238636', '#2ea043', '#3fb950']
-  let g = px(-Math.floor(tw / 2), -h, tw, h, T.bark)
+  let g = px(-Math.floor(tw / 2) - 1, -h, tw + 2, h, OUTLINE) + px(-Math.floor(tw / 2), -h, tw, h, T.bark)
   g += blob(0, -h - r + 3, r + 1, OUTLINE) + blob(0, -h - r + 3, r, c1)
   g +=
     blob(Math.round(-r / 2), Math.round(-h - r / 2), Math.ceil(r * 0.6), c2) +
@@ -178,36 +211,70 @@ function tree(p: Extract<Plant, { kind: 'tree' }>, season: Season, T: Theme): st
   return compact(g)
 }
 
+/** Seed, sprout and bud: chunky, outlined shapes that still read when a bed is 11 pixels wide. */
+function seedling(s: number, color: string, dry: boolean): string {
+  const stem = dry ? DRY_STEM : STEM
+  const leaf = dry ? DRY_LEAF : LEAF
+  const hi = dry ? DRY_LEAF : LEAF_HI
+  const a = new Art()
+  if (s === 1) {
+    // two leaves on a short stem, out of a small mound
+    a.o(-2, -2, 5, 1, MOUND).o(0, -6, 1, 4, stem)
+    a.o(-3, -7, 3, 2, leaf).o(1, -7, 3, 2, leaf)
+    return a.f(-3, -7, 2, 1, hi).f(2, -7, 2, 1, hi).svg()
+  }
+  // a taller stem, a pair of leaves and a closed bud in the flower's colour
+  a.o(-2, -2, 5, 1, MOUND).o(0, -10, 1, 8, stem)
+  a.o(-3, -6, 3, 2, leaf).o(1, -5, 3, 2, leaf)
+  a.o(-1, -13, 3, 3, color)
+  return a.f(-3, -6, 2, 1, hi).f(2, -5, 2, 1, hi).f(-1, -10, 3, 1, leaf).f(0, -13, 1, 1, '#ffffff66').svg()
+}
+
 function flower(p: Extract<Plant, { kind: 'flower' }>, season: Season, T: Theme): string {
   const s = p.stage
   const h = HEAD_H[s] ?? 0
   const r = HEAD_R[s] ?? 0
   if (season === 'winter') {
     // small plants sleep under the snow; taller ones stand as dry stalks, the big ones with a seed head
-    if (s <= 3) return compact(px(-2, -2, 5, 2, T.snow) + px(-1, -3, 3, 1, T.snow))
+    if (s <= 3) return compact(px(-3, -2, 7, 2, T.lip) + px(-3, -3, 7, 2, T.snow) + px(-2, -4, 5, 1, T.snow))
+    // a thin dried clump: a kinked main stem, a shorter one beside it and a curled leaf, with no
+    // outline, so it reads as a dead plant and not a post; big ones keep a seed head that nods over
     const sh = Math.round(h * 0.7)
-    const lean = (s % 3) - 1
-    let g = px(0, -Math.ceil(sh / 2), 1, Math.ceil(sh / 2), T.stub) + px(lean, -sh, 1, Math.floor(sh / 2), T.stub)
-    if (s >= 5) g += px(lean - 1, -sh - 2, 3, 2, '#5a4630') + px(lean - 1, -sh - 3, 3, 1, T.snow)
-    else g += px(lean, -sh - 1, 1, 1, T.snow)
-    // a few grass blades poke out of the snow
-    return compact(g + px(-2, -3, 1, 2, T.stub) + px(2, -2, 1, 1, T.stub))
+    const dir = s % 2 ? 1 : -1
+    const low = Math.ceil(sh / 2)
+    const sh2 = Math.max(3, Math.round(sh * 0.6))
+    const a = new Art()
+    a.f(0, -low, 1, low, T.stub).f(dir, -sh, 1, sh - low, T.stub)
+    a.f(-dir, -low + 1, 1, 1, T.stub).f(-2 * dir, -low, 1, 1, T.stub)
+    a.f(-dir, -2, 1, 2, T.stub)
+      .f(-2 * dir, -sh2, 1, sh2 - 2, T.stub)
+      .f(-2 * dir, -sh2 - 1, 1, 1, T.snow)
+    if (s >= 5) {
+      const hx = dir > 0 ? 2 : -3
+      a.f(2 * dir, -sh, 1, 1, T.stub)
+        .o(hx, -sh + 1, 2, 2, '#5a4630')
+        .f(hx, -sh + 1, 2, 1, T.snow)
+        .f(2 * dir, -sh - 1, 1, 1, T.snow)
+    } else a.f(dir, -sh - 1, 1, 1, T.snow)
+    return a.svg()
   }
   const dry = p.thirst >= 2
-  const lean = p.thirst ? Math.min(3, p.thirst) : 0
-  const stem = dry ? '#8a7a4a' : '#3fb950'
-  const leaf = dry ? '#6e6234' : '#2ea043'
   const color = dry ? DRY_PETAL : p.gold ? GOLD : 'currentColor'
+  if (s <= 2) return seedling(s, color, dry)
+  const lean = p.thirst ? Math.min(3, p.thirst) : 0
+  const stem = dry ? DRY_STEM : STEM
+  const leaf = dry ? DRY_LEAF : LEAF
   const sw = s >= 6 ? 2 : 1
-  let g = px(0, -Math.ceil(h / 2), sw, Math.ceil(h / 2), stem) + px(lean, -h + lean, sw, Math.floor(h / 2), stem)
-  for (let k = 1; k <= Math.min(4, s - 1); k++) g += px(k % 2 ? -3 : 1, -Math.round((h * k) / 5), 3, 2, leaf)
-  if (s === 1) return compact(g + px(-2, -4, 2, 2, leaf))
+  const a = new Art()
+  a.o(0, -Math.ceil(h / 2), sw, Math.ceil(h / 2), stem).o(lean, -h + lean, sw, Math.floor(h / 2), stem)
+  for (let k = 1; k <= Math.min(4, s - 1); k++) {
+    const y = -Math.round((h * k) / 5)
+    a.o(k % 2 ? -3 : 1 + sw - 1, y, 3, 2, leaf).f(k % 2 ? -3 : 2 + sw - 1, y, 2, 1, dry ? leaf : LEAF_HI)
+  }
   const hx = lean * 2
   const hy = -h + lean * 2
-  // a closed bud, a little paler than the flower
-  if (s === 2) return compact(g) + `<g fill-opacity=".6">${compact(blob(hx, hy, 1, color))}</g>`
   const flowerHead = compact(head(p.species, s, hx, hy, r, color, dry))
-  let out = compact(g) + (season === 'autumn' && !dry ? `<g fill-opacity=".55">${flowerHead}</g>` : flowerHead)
+  let out = a.svg() + (season === 'autumn' && !dry ? `<g fill-opacity=".75">${flowerHead}</g>` : flowerHead)
   if (p.gold && !dry) {
     for (let k = 0; k < 4; k++) {
       out += twinkle(
@@ -221,9 +288,22 @@ function flower(p: Extract<Plant, { kind: 'flower' }>, season: Season, T: Theme)
 }
 
 const MUSHROOM = compact(
-  px(-1, -4, 3, 4, '#e6dccb') + blob(0, -6, 3, '#da3633') + px(-2, -8, 1, 1, '#fff') + px(1, -7, 1, 1, '#fff'),
+  px(-2, -5, 5, 5, OUTLINE) +
+    blob(0, -6, 4, OUTLINE) +
+    px(-1, -4, 3, 4, '#e6dccb') +
+    blob(0, -6, 3, '#da3633') +
+    px(-2, -8, 1, 1, '#fff') +
+    px(1, -7, 1, 1, '#fff') +
+    px(-1, -6, 1, 1, '#fff'),
 )
-const SEED = compact(px(-2, -2, 5, 2, '#a07b4f') + px(0, -3, 1, 1, '#a07b4f'))
+/** A seed resting on a small mound of fresh soil. */
+const SEED = new Art()
+  .o(-3, -2, 7, 2, MOUND)
+  .o(-2, -3, 5, 1, MOUND_TOP)
+  .f(-1, -4, 3, 1, SEED_SKIN)
+  .f(0, -5, 1, 1, SEED_SKIN)
+  .f(-1, -4, 1, 1, SEED_SHINE)
+  .svg()
 
 /** The plant's sprite markup, already compacted. */
 export function plantSprite(p: Plant, season: Season, T: Theme): string {
@@ -245,9 +325,13 @@ export interface Sprite {
   svg: string
   /** the highest point the sprite reaches, as a (negative) offset from its origin */
   top: number
+  /** how far it reaches left or right of its origin */
+  reach: number
 }
 
-const NUMBER_Y = /(?:\sy="|M-?[\d.]+ )(-?[\d.]+)/g
+const NUMBER_Y = /(?:\sy="|M-?[\d.]+ ?)(-?[\d.]+)/g
+/** a rectangle's x and width, as `compact` writes it (`M x y h w`) or as a rect (`x=".." y=".." width=".."`) */
+const SPAN_X = /M(-?[\d.]+) ?-?[\d.]+h([\d.]+)|\sx="(-?[\d.]+)" y="-?[\d.]+" width="([\d.]+)"/g
 const cache = new WeakMap<Theme, Map<string, Sprite>>()
 
 /** A plant's sprite and its height, cached per theme: the art depends only on the key. */
@@ -260,7 +344,12 @@ export function sprite(p: Plant, season: Season, T: Theme): Sprite {
     const svg = plantSprite(p, season, T)
     let top = 0
     for (const m of svg.matchAll(NUMBER_Y)) top = Math.min(top, Number(m[1]))
-    found = { svg, top }
+    let reach = 0
+    for (const m of svg.matchAll(SPAN_X)) {
+      const x = Number(m[1] ?? m[3])
+      reach = Math.max(reach, -x, x + Number(m[2] ?? m[4]))
+    }
+    found = { svg, top, reach }
     byKey.set(key, found)
   }
   return found

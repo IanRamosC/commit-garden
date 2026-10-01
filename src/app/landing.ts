@@ -4,7 +4,7 @@
 // requests; the style and script are served from /landing.css and /landing.js so the CSP needs no
 // inline code.
 import { escapeXml } from '../render/garden'
-import { sign } from '../render/sign'
+import { SIGN_H, SIGN_POST, SIGN_W, sign } from '../render/sign'
 import { THEMES } from '../render/themes'
 import { LANDING_CSS, LANDING_JS } from './assets'
 import { parseUser, pageHeaders } from './security'
@@ -21,11 +21,12 @@ export function exampleUser(setting: string | undefined): string {
 /** The pixel sign as a small image, drawn by the same code as the garden's (served at /sign.svg). */
 export function signSvg(): string {
   const T = THEMES.dark
+  const w = SIGN_W + 4
+  const h = SIGN_H + SIGN_POST + 4
   return (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="182" height="56" viewBox="8 0 182 56" shape-rendering="crispEdges" role="img">' +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" role="img">` +
     '<title>tend my garden</title>' +
-    `<style>text{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:${T.dim}}.big{font-size:14px;fill:${T.text}}</style>` +
-    `${sign(false, T)}</svg>`
+    `${sign(false, T, 2, 2)}</svg>`
   )
 }
 
@@ -122,7 +123,7 @@ export function landingHtml(
 <body>
 <main>
 <header>
-<img src="/sign.svg" alt="tend my garden" width="182" height="56">
+<img src="/sign.svg" alt="tend my garden" width="${SIGN_W + 4}" height="${SIGN_H + SIGN_POST + 4}">
 <h1>commit-garden</h1>
 <p>Your contribution graph, grown into a garden. Put it in your profile README and visitors can plant and water it, one click at a time.</p>
 </header>

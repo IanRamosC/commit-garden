@@ -1,10 +1,25 @@
-import { freeBeds, growAll, newPlant, water } from './actions'
+import { freeBeds, newPlant, water } from './actions'
 import { addDays, daysBetween, rollCalendar, seasonOf } from './calendar'
 import { RULES, type Rules } from './config'
 import { pick, rng } from './random'
 import type { Garden, Hemisphere, Level, Plant } from './types'
 
-/** A new garden: one seed per active day of the last `creationLookback` days, watered once. */
+/**
+ * The stage a new garden gives the plant of an active day `age` days old: older and busier days have
+ * had more summers, so they are bigger, but never beyond what their soil allows. A day in the current
+ * winter is still a seed under the snow.
+ */
+export function creationStage(level: Level, age: number, r: () => number, rules: Rules = RULES): number {
+  const max = rules.maxStage[level] as number
+  // about a stage a week at first, slowing down: a few weeks make a flower, a season makes a giant
+  const grown = Math.sqrt(age / 7) * rules.creationGrowth + (level >= 3 ? 1 : 0) + r()
+  return Math.max(age > 0 ? 1 : 0, Math.min(max, Math.floor(grown)))
+}
+
+/**
+ * A new garden: one plant per active day of the whole calendar, sized by its age and soil
+ * (`creationStage`). Nothing is thirsty, and it counts as watered today outside winter.
+ */
 export function createGarden(user: string, today: string, calendar: Record<string, Level>, h: Hemisphere): Garden {
   const winter = seasonOf(today, h) === 'winter'
   const g: Garden = {
@@ -21,11 +36,17 @@ export function createGarden(user: string, today: string, calendar: Record<strin
     counter: 0,
   }
   const r = rng(user, today, 0)
-  for (let i = RULES.creationLookback - 1; i >= 0; i--) {
-    const date = addDays(today, -i)
-    if ((calendar[date] ?? 0) > 0) g.plants[date] = newPlant(r)
+  // the current winter began at most 3 months ago: days since then haven't grown
+  const winterStart = winter ? addDays(today, -91) : today
+  for (const date of Object.keys(calendar).sort()) {
+    const level = calendar[date] ?? 0
+    if (level <= 0 || date > today) continue
+    const p = newPlant(r)
+    const age = daysBetween(date, today)
+    const asleep = winter && date > winterStart && seasonOf(date, h) === 'winter'
+    if (p.kind !== 'mushroom') p.stage = asleep ? 0 : creationStage(level, winter ? age : age + 1, r)
+    g.plants[date] = p
   }
-  if (!winter) growAll(g)
   g.counter = 1
   return g
 }
