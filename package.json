@@ -1,6 +1,6 @@
 {
   "name": "commit-garden",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A garden on a GitHub contribution graph that README visitors tend with one click",
   "directories": {
     "doc": "docs"
